@@ -1,8 +1,14 @@
-# Illustrated fleets and fixed docks — v0.83.2
+# Galaxy fleet icons
 
-For the current sizes, hull colors and closer docking positions, see
-[Compact faction fleets — v0.96.3](compact-faction-fleets.md). The dimensions
-below describe the original v0.83.2 release.
+Since v0.98.8, Clean and Classic show fleets with a silver center, empire-colored
+wings and a dark outline. At 100% UI scale, the upright Clean marker is about
+18 × 22 pixels inside its 28 × 28 click target. Any fleet carrying a Wanderer
+mothership uses the wider twin-ring silhouette. Open a fleet to see each ship's
+hull and equipment. The bow points along any visible course.
+
+Parked fleets use the [v0.96.3 docking positions](compact-faction-fleets.md).
+
+## Original v0.83.2 design
 
 Later updates add [subtle dashed fleet routes](galaxy-fleet-routes.md).
 Since v0.83.4, hovering previews the route and queued departures immediately

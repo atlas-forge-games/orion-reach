@@ -401,31 +401,28 @@ def draw_map_fleets(app, map_rect):
             blocked = target != ship.system_id and not keeping and not game.can_reach(target, ships=ordered_ships(app))
             pg.draw.line(surface, RED if blocked else GOLD, origin, end, 2)
     for ships, rect, anchor in markers:
-        color = app.empire_color(ships[0].owner)
+        faction_color = app.empire_color(ships[0].owner)
         selected = any(s.id in order_ids for s in ships)
-        if selected:
-            color = GOLD
+        color = GOLD if selected else faction_color
+        habitat = any(s.habitat is not None for s in ships)
         if compact:
+            center = rect.center
             if selected:
                 pg.draw.rect(surface, color, rect, 1, border_radius=3)
-            habitat = any(s.habitat is not None for s in ships)
-            draw_map_ship(surface, rect.center, app.empire_color(ships[0].owner), habitat, flight_heading(app, ships[0]),
-                          kind=ships[0].kind, design=ships[0].design)
-            app.map_button(f"map_fleet_{ships[0].id}", rect,
-                           lambda sid=ships[0].id: app.open_map_fleet(sid))
-            continue
-        pg.draw.line(surface, tuple(c//2 for c in color), anchor, rect.center, 1)
-        pg.draw.circle(surface, color, (int(anchor[0]), int(anchor[1])), 2)
-        panel(surface, rect, (11, 27, 36), color)
-        habitats = [s for s in ships if s.habitat is not None]
-        if habitats:
-            ship_icon(surface, (rect.x+20, rect.centery), .5, color, kind="mothership")
-            text(surface, str(len(ships)), (rect.x+42, rect.y+7), 11, color, "mono_bold")
-            caption = f"{ships[0].turns_remaining}T" if ships[0].in_transit else "SHIPS" if len(ships)>1 else "HOME"
-            text(surface, caption, (rect.x+42, rect.y+25), 8, MUTED)
         else:
-            ship_icon(surface, (rect.x+14, rect.centery), .24, color, kind=ships[0].kind, design=ships[0].design)
-            text(surface, str(len(ships)), (rect.x+28, rect.y+5), 11, color, "mono_bold")
+            pg.draw.line(surface, tuple(c//2 for c in color), anchor, rect.center, 1)
+            pg.draw.circle(surface, color, (int(anchor[0]), int(anchor[1])), 2)
+            panel(surface, rect, (11, 27, 36), color)
+            pg.draw.line(surface, color, (rect.left+6, rect.top), (rect.right-7, rect.top))
+            center = (rect.x+(20 if habitat else 14), rect.centery)
+            if habitat:
+                text(surface, str(len(ships)), (rect.x+42, rect.y+7), 11, color, "mono_bold")
+                caption = f"{ships[0].turns_remaining}T" if ships[0].in_transit else "SHIPS" if len(ships)>1 else "HOME"
+                text(surface, caption, (rect.x+42, rect.y+25), 8, MUTED)
+            else:
+                text(surface, str(len(ships)), (rect.x+28, rect.y+5), 11, color, "mono_bold")
+        draw_map_ship(surface, center, faction_color, habitat, flight_heading(app, ships[0]),
+                      box=min(ICON_BOX, rect.h))
         app.map_button(f"map_fleet_{ships[0].id}", rect,
                        lambda sid=ships[0].id: app.open_map_fleet(sid))
     surface.set_clip(clip)

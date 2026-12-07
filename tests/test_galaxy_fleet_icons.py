@@ -12,7 +12,7 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
 import pygame as pg
 from orion import navigation
-from orion.galaxy_fleet_icons import accented_master, flight_heading, icon_master, icon_sprite
+from orion.galaxy_fleet_icons import OUTLINE, accented_master, flight_heading, icon_master, icon_sprite
 from orion.galaxy_fleet_view import draw_map_fleets, fleet_markers, star_label_rects
 from orion.model import Ship
 from scenarios import fixed_start_game as new_game
@@ -37,7 +37,7 @@ class FleetIconTests(unittest.TestCase):
     def markers(self):
         return {ships[0].id: (rect, anchor) for ships, rect, anchor in fleet_markers(self.app, self.app.map_rect)}
 
-    def test_art_is_transparent_detailed_bounded_and_has_a_missing_file_fallback(self):
+    def test_art_is_transparent_detailed_and_bounded(self):
         for habitat in (False, True):
             self.assertIsNotNone(icon_master(habitat))
             for heading in range(0, 360, 45):
@@ -48,12 +48,70 @@ class FleetIconTests(unittest.TestCase):
                 pixels = {tuple(sprite.get_at((x, y))) for x in range(28) for y in range(28)
                           if sprite.get_at((x, y)).a > 100}
                 self.assertGreater(len(pixels), 20)
-        icon_sprite.cache_clear()
-        accented_master.cache_clear()
-        with patch("orion.galaxy_fleet_icons.icon_master", return_value=None):
-            self.assertGreater(pg.mask.from_surface(icon_sprite((250, 168, 111), False, 90)).count(), 20)
-        icon_sprite.cache_clear()
-        accented_master.cache_clear()
+
+    def test_missing_art_keeps_both_fleet_types_visible(self):
+        for cached in (icon_master, accented_master, icon_sprite):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+        with patch("orion.galaxy_fleet_icons.ASSETS", Path(self.directory.name)):
+            ordinary, habitat = [icon_sprite((250, 168, 111), is_habitat, 90) for is_habitat in (False, True)]
+            self.assertGreater(pg.mask.from_surface(ordinary).count(), 40)
+            self.assertGreater(pg.mask.from_surface(habitat).count(), 40)
+            self.assertNotEqual(pg.image.tobytes(ordinary, "RGBA"), pg.image.tobytes(habitat, "RGBA"))
+
+    def test_silver_spine_faction_wings_and_outline_survive_at_map_size(self):
+        for habitat in (False, True):
+            blue = icon_sprite((44, 164, 255), habitat)
+            orange = icon_sprite((250, 168, 111), habitat)
+            bounds = blue.get_bounding_rect(min_alpha=128)
+            self.assertGreaterEqual(bounds.width, 20 if habitat else 16)
+            self.assertGreaterEqual(bounds.height, 21)
+            east = icon_sprite((44, 164, 255), habitat, 90).get_bounding_rect(min_alpha=128)
+            self.assertLessEqual(abs(east.width - bounds.height), 1)
+            self.assertLessEqual(abs(east.height - bounds.width), 1)
+            spine = outline = 0
+            wings = [0, 0]
+            for x in range(bounds.left, bounds.right):
+                for y in range(bounds.top, bounds.bottom):
+                    cool = blue.get_at((x, y))
+                    warm = orange.get_at((x, y))
+                    if min(cool.a, warm.a) < 180:
+                        continue
+                    if cool == warm and min(cool[:3]) >= 160 and max(cool[:3]) - min(cool[:3]) < 30:
+                        spine += 1
+                    if cool == warm and cool[:3] == OUTLINE:
+                        outline += 1
+                    if cool.b - cool.r > 80 and warm.r - warm.b > 45:
+                        wings[int(x >= blue.get_width()//2)] += 1
+            self.assertGreaterEqual(spine, 12)
+            self.assertGreaterEqual(outline, 10)
+            self.assertGreaterEqual(min(wings), 4)
+
+    def test_group_marker_ignores_lead_hull_and_recognizes_an_escorted_mothership(self):
+        game = self.app.game = new_game(seed=804, race_id="wanderers", with_ai=False,
+                                        with_guardians=False, fog_of_war=False)
+        scout = next(s for s in game.ships if s.kind == "scout")
+        home = next(s for s in game.ships if s.habitat is not None)
+        self.assertLess(scout.id, home.id)
+        origin = game.systems[scout.system_id]
+        self.app.map_camera.center_on(origin.x, origin.y, self.app.map_rect)
+
+        def render_group(lead, escort):
+            game.ships = [lead, escort]
+            self.app.canvas.fill((9, 12, 16))
+            draw_map_fleets(self.app, self.app.map_rect)
+            [(_, rect, _)] = fleet_markers(self.app, self.app.map_rect)
+            area = pg.Surface.subsurface(self.app.canvas, self.app.canvas.rect(rect))
+            return pg.image.tobytes(area, "RGBA")
+
+        frigate = Ship(scout.id, "frigate", origin.id)
+        escort = Ship(home.id, "frigate", origin.id)
+        for style in ("clean", "classic"):
+            with self.subTest(style=style):
+                self.app.settings["galaxy_style"] = style
+                ordinary = render_group(scout, escort)
+                self.assertEqual(render_group(frigate, escort), ordinary)
+                self.assertNotEqual(render_group(scout, home), ordinary)
 
     def test_dock_offset_survives_labels_zoom_and_pan(self):
         home = self.game.systems[0]

@@ -16,8 +16,7 @@ from orion import balance, modular_art
 from orion.app import App
 from orion.combat_view import tactical_sprite
 from orion.designs import HULLS, ShipDesign, standard_design
-from orion.fleet_art import load_ship_art, ship_sprite
-from orion.galaxy_fleet_icons import icon_sprite
+from orion.fleet_art import load_ship_art, ship_icon, ship_sprite
 from orion.model import GameState, Ship, new_game
 from orion.ship_fitting import build_design
 from scenarios import research_to
@@ -50,14 +49,13 @@ class ModularArtworkTests(unittest.TestCase):
                 self.assertEqual(asdict(legacy), before)
                 self.assertEqual(image.get_at((0, 0)).a, 0)
 
-    def test_actual_mount_choice_changes_designer_combat_and_map_art(self):
+    def test_actual_mount_choice_changes_designer_fleet_detail_and_combat_art(self):
         left = build_design("design_1", "Port", "frigate", ["laser"], (("weapon_1", "laser"),))
         right = build_design("design_1", "Starboard", "frigate", ["laser"], (("weapon_4", "laser"),))
         views = (
             lambda d: modular_art.ship_image("frigate", d, cutaway=True),
             lambda d: ship_sprite("frigate", 300, design=d),
             lambda d: tactical_sprite("frigate", (80, 180, 230), 1, 80, (3, 2), d),
-            lambda d: icon_sprite((80, 180, 230), heading=90, kind="frigate", design=d),
         )
         for render in views:
             self.assertNotEqual(pixels(render(left)), pixels(render(right)))
@@ -92,12 +90,11 @@ class ModularArtworkTests(unittest.TestCase):
             load_ship_art("frigate", design)
             modular_art.ship_image("frigate", design, cutaway=True)
             tactical_sprite("frigate", (80, 180, 230), 1, design=design)
-            icon_sprite((80, 180, 230), kind="frigate", design=design)
         self.assertEqual(game.to_dict(), before)
         self.assertEqual(restored.ships[0].design, legacy)
         self.assertEqual(restored.ships[0].design.repair_rate, legacy.repair_rate)
 
-    def test_map_and_combat_draw_built_snapshots_after_library_blueprint_changes(self):
+    def test_fleet_popup_and_combat_draw_built_snapshots_after_library_blueprint_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             app = App(Path(directory), capture=True)
             self.addCleanup(app.audio.close)
@@ -108,12 +105,13 @@ class ModularArtworkTests(unittest.TestCase):
             app.game.designs = [revised]
             app.game.ships = [Ship(1, "frigate", 0, design=original), Ship(2, "frigate", 0, owner="rival")]
             app.game.next_ship_id = 3
-            from orion.galaxy_fleet_icons import draw_map_ship
             app.go("galaxy")
-            with patch("orion.galaxy_fleet_view.draw_map_ship", wraps=draw_map_ship) as draw:
+            app.open_map_fleet(1)
+            with patch("orion.galaxy_fleet_view.ship_icon", wraps=ship_icon) as draw:
                 app.render()
                 self.assertTrue(any(call.kwargs.get("design") == original for call in draw.call_args_list))
                 self.assertFalse(any(call.kwargs.get("design") == revised for call in draw.call_args_list))
+            app.close_fleet_popup()
             app.game.start_combat(0)
             app.go("combat")
             with patch("orion.combat_view.tactical_sprite", wraps=tactical_sprite) as draw:

@@ -83,12 +83,11 @@ in the designer cutaway; flush armor covers those bays in flight and combat.
 Engine upgrades replace the nozzle assemblies, armor adds visible plating, and
 installed drone bays show drones inside the carrier's original hangars.
 
-The designer, shipyard and production previews, fleet lists, galaxy map, combat
-simulator, battlefield and ship inspectors use the same loadout-based rendering.
-The galaxy map shows the leading ship of each fleet group at the existing small
-icon size, with the owner's color and its direction of travel. Standard ships
-use their normal stock fittings. Existing custom ships use their own saved
-equipment snapshot, including exact mounting positions when available.
+The designer, shipyard and production previews, fleet lists, combat simulator,
+battlefield and ship inspectors use the same loadout-based rendering. Standard
+ships use their stock fittings. Custom ships use their saved equipment snapshot,
+including exact mounting positions when available. On the galaxy map, select a
+[fleet icon](galaxy-fleet-icons.md) to see the individual ship designs.
 
 Artwork is in `assets/ships/modular/`; `orion/modular_art.py` owns composition and
 hull-specific attachment coordinates. Rendering and click regions use the same

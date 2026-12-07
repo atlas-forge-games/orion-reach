@@ -1,8 +1,8 @@
 # Compact faction fleets — v0.96.3
 
-The queued-departure positioning described below is superseded by the
-[v0.96.4 route-start fix](route-departure-position.md). Sizes, colors and
-parked-fleet slots remain as described here.
+The [v0.96.4 route-start fix](route-departure-position.md) updated queued
+departures. The [v0.98.8 fleet icons](galaxy-fleet-icons.md) use the docking
+slots described below and introduce wider silhouettes and new hull colors.
 
 Clean-map ship artwork and system names are rendered at **70% of their previous
 linear size**, with final raster sizes rounded to whole pixels. The illustrated
