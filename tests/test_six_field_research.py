@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from dataclasses import asdict
+from unittest.mock import patch
 
 os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
 os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
@@ -20,7 +21,9 @@ from orion.buildings import BUILDINGS
 from orion.model import GameState, RuleError, new_game
 from orion.research import BRANCHES, TECHNOLOGIES, ResearchState, branch_tiers, choices
 from orion.research_fields import TIERS
+from orion.research_view import draw_research_points
 from orion.storage import SAVE_VERSION, Storage
+from orion.ui import CYAN, font, text_image
 
 
 def discover(game, identifier, owner='player'):
@@ -329,6 +332,69 @@ class SixFieldTests(unittest.TestCase):
         self.assertEqual(json.loads(saved.read_text())['version'], SAVE_VERSION)
         balance.activate(balance.default_profile())
         self.assertEqual(len(BRANCHES), 6)
+
+    def test_research_header_shows_banked_points_and_technology_names_still_switch_projects(self):
+        self.addCleanup(pg.quit)
+        app = App(Path(self.temp.name), capture=True)
+        self.addCleanup(app.audio.close)
+        game = app.game = self.game()
+        app.go('galaxy')
+        app.open_research()
+        game.research = 40
+        rate = f'+{game.empire_rates[1]} RP / turn'
+
+        def labels():
+            with patch('orion.ui.text_image', wraps=text_image) as drawn:
+                app.render()
+            return [str(call.args[0]) for call in drawn.call_args_list]
+
+        def click_name(identifier, button=1):
+            app.render()
+            row = next(b for b in app.buttons if b.key == 'research_choose_'+identifier)
+            pos = app.window_pos((row.rect.left+22, row.rect.centery))
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                app.handle_event(pg.event.Event(event, pos=pos, button=button))
+                app.render()
+
+        idle = labels()
+        self.assertIn('40 RP banked', idle)
+        self.assertIn('Choose →', idle)
+        self.assertIn(rate, idle)
+        click_name('automated_factories')
+        self.assertEqual((game.technology.progress, game.research), (40, 0))
+        game.research = 10
+        before = game.to_dict()
+        active = labels()
+        self.assertEqual(active.count(f'50 / {game.technology.project_cost:,} RP'), 1)
+        self.assertEqual(active.count(rate), 1)
+        self.assertIn('Researching', active)
+        self.assertNotIn('Switch →', active)
+        self.assertFalse(any(s.startswith(('BANKED POINTS', 'RESEARCH OUTPUT', 'Choose one of three',
+                                           'Field heading:')) for s in active))
+        self.assertEqual(game.to_dict(), before)
+        click_name('civil_engineering')
+        self.assertEqual((game.technology.active, game.technology.progress, game.research),
+                         ('civil_engineering', 50, 0))
+        click_name('automated_factories', button=3)
+        self.assertEqual(app.dialog['technology'], 'automated_factories')
+
+    def test_research_bar_matches_the_numeric_fraction_at_full_and_compact_widths(self):
+        pg.font.init()
+        font.cache_clear()
+        self.addCleanup(font.cache_clear)
+        for width in (466, 180):
+            with self.subTest(width=width):
+                slot = pg.Rect(4, 4, width, 78)
+                surface = pg.Surface((width+8, 86))
+                fills = []
+                for points in (0, 40, 160):
+                    surface.fill((0, 0, 0))
+                    draw_research_points(surface, slot, points, 160, 20, '')
+                    fills.append(sum(surface.get_at((x, slot.bottom-10))[:3] == CYAN
+                                     for x in range(slot.left, slot.right)))
+                self.assertEqual(fills[0], 0)
+                self.assertGreater(fills[2], width-12)
+                self.assertAlmostEqual(fills[1], fills[2]/4, delta=1)
 
     def test_real_screen_shows_six_blocks_and_all_three_choices_at_scaled_window_sizes(self):
         self.addCleanup(pg.quit)

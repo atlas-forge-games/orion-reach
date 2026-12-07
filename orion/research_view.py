@@ -1,17 +1,54 @@
 """Six research fields with three choices per tier; classic campaign support."""
 
+from functools import lru_cache
 import math
 import pygame as pg
 
+from . import GAME_TITLE, hyperlanes, race_victory
 from .fleet_art import ship_icon
 from .production import HULL_TECHNOLOGIES
 from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, branch_tiers, choices
 from .research_fields import is_modern
 from .buildings import BUILDINGS
 from .building_art import draw_building_art
-from .console_theme import header_plate
-from . import hyperlanes, race_victory
-from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, font, panel, paragraph, shorten, text, wrapped_lines
+from .console_theme import console_frame, header_plate
+from .title_screen import artwork
+from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, emblem, font, panel, paragraph, shorten, text, wrapped_lines
+
+
+@lru_cache(maxsize=12)
+def research_crest(size):
+    source = artwork("logo")
+    if source is None:
+        return None
+    # The compass sits above the lettering in the title artwork.
+    region = pg.Rect(435, 9, 650, 568).clip(source.get_rect())
+    if not region:
+        return None
+    target = region.fit(pg.Rect((0, 0), size))
+    return pg.transform.smoothscale(source.subsurface(region), target.size)
+
+
+def draw_research_brand(surface, rect, section):
+    if surface.layout:
+        slot = surface.slot(rect)
+        with surface.native_space():
+            return draw_research_brand(surface, slot, section)
+    mark = pg.Rect(rect.x+9, rect.y+5, min(64, rect.w//5), rect.h-10)
+    pixels = surface.rect(mark)
+    crest = research_crest(pixels.size)
+    if crest is None:
+        emblem(surface, *mark.center, min(mark.size)/58)
+    else:
+        pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
+    left = mark.right+7
+    room = rect.right-left-9
+    name = GAME_TITLE.upper()
+    size = 23
+    while size > 14 and font(size, "title").size(name)[0] > room:
+        size -= 1
+    text(surface, name, (left, rect.centery-25), size, GOLD, "title")
+    text(surface, shorten(section, room, 15, "sans_bold"), (left+1, rect.centery+4), 15, GOLD, "sans_bold")
 
 
 def draw_research(app):
@@ -46,40 +83,70 @@ def output_caption(game):
     if reserved:
         return f"after up to {reserved} RP to legacy"
     diverted = sum(hyperlanes.allocations(game, "player").values())
-    return f"after {diverted} RP to hyperlanes" if diverted else "per turn"
+    return f"after {diverted} RP to hyperlanes" if diverted else ""
 
 
-def draw_project_summary(app, rate):
+def draw_research_points(surface, rect, points, cost, rate, note):
+    if getattr(surface, "layout", None):
+        slot = surface.slot(rect)
+        with surface.native_space():
+            return draw_research_points(surface, slot, points, cost, rate, note)
+    amount = f"{points:,} / {cost:,} RP" if cost else f"{points:,} RP banked"
+    output = f"+{rate:,} RP / turn"
+    text_area = rect.copy()
+    if note:
+        text(surface, shorten(note, rect.w, 14), (rect.x, rect.bottom-17), 14, MUTED)
+        text_area.h -= 20
+    if cost:
+        track = pg.Rect(rect.x, text_area.bottom-17, rect.w, 14)
+        console_frame(surface, track, compact=True, enabled=False)
+        inside = track.inflate(-6, -6)
+        inside.w = round(inside.w*points/cost)
+        if inside.w:
+            pg.draw.rect(surface, CYAN, inside, border_radius=2)
+        text_area.h -= 20
+
+    size, rate_size, gap = 28, 21, 28
+    if font(size).size(amount)[0]+gap+font(rate_size).size(output)[0] <= rect.w:
+        top = text_area.centery-font(size).get_height()//2
+        text(surface, amount, (rect.x, top), size, INK)
+        text(surface, output, (rect.x+font(size).size(amount)[0]+gap,
+                               top+font(size).get_ascent()-font(rate_size).get_ascent()), rate_size, CYAN)
+    else:
+        size = 22
+        rate_size = 14 if note and cost else 16
+        rate_height = font(rate_size).get_height()
+        while size > 14 and (font(size).size(amount)[0] > rect.w
+                             or font(size).get_height()+4+rate_height > text_area.h):
+            size -= 1
+        height = font(size).get_height()+4
+        top = text_area.centery-(height+rate_height)//2
+        text(surface, shorten(amount, rect.w, size), (rect.x, top), size, INK)
+        text(surface, shorten(output, rect.w, rate_size), (rect.x, top+height), rate_size, CYAN)
+
+
+def draw_project_summary(app, rate, top=190):
     surface, game = app.canvas, app.game
     state = game.technology
-    panel(surface, (64, 190, 1312, 96))
-    text(surface, "CURRENT PROJECT", (84, 201), 9, MUTED, "mono", 1)
-    if state.project:
-        active = state.project
-        text(surface, shorten(active.name, 628, 23), (83, 222), 23, INK)
-        text(surface, f"{state.progress} / {state.project_cost} RP · {project_eta(game, active, rate)}",
-             (84, 255), 12, CYAN)
-        app.button("research_show_active", "View", (732, 219, 102, 40),
-                   app.show_research_project)
+    active, cost = state.project, state.project_cost
+    points = game.research
+    panel(surface, (64, top, 1312, 96))
+    text(surface, "CURRENT PROJECT", (84, top+11), 14, MUTED, "mono", 1)
+    if active:
+        points = min(cost, state.progress+points)
+        text(surface, shorten(active.name, 626, 25), (83, top+39), 25, INK)
+        app.button("research_show_active", "View", (732, top+29, 102, 40), app.show_research_project)
         if state.active:
-            app.technology_info_region(active.id, (83, 219, 751, 56))
-        pg.draw.rect(surface, LINE, (84, 278, 610, 3))
-        pg.draw.rect(surface, CYAN, (84, 278, round(610*state.progress/state.project_cost), 3))
+            app.technology_info_region(active.id, (83, top+29, 751, 56))
     else:
-        available = any(state.status(t) == "available" and t != "ascension_theory"
-                        for t in TECHNOLOGIES)
-        text(surface, "Choose your next discovery" if available else "Improve your existing equipment", (83, 222), 23, GOLD)
-        caption = (f"Latest discovery: {TECHNOLOGIES[state.completed[-1]].name}" if state.completed else
-                   "Select a technology below. Unused research points are banked.")
-        text(surface, shorten(caption, 716, 12), (84, 255), 12, MUTED)
-    for x, label, value, caption in (
-        (886, "RESEARCH OUTPUT", f"+{rate} RP", output_caption(game)),
-        (1130, "BANKED POINTS", f"{game.research:,} RP", "applied when you choose"),
-    ):
-        pg.draw.line(surface, LINE, (x-20, 207), (x-20, 271))
-        text(surface, shorten(label, 224, 14, "mono"), (x, 201), 14, MUTED, "mono")
-        text(surface, shorten(value, 224, 23), (x, 222), 23, CYAN)
-        text(surface, shorten(caption, 224, 14), (x, 257), 14, MUTED)
+        available = any(state.status(t) == "available" and t != "ascension_theory" for t in TECHNOLOGIES)
+        prompt = "Choose your next discovery" if available else "Improve your existing equipment"
+        text(surface, shorten(prompt, 745, 23), (83, top+35), 23, GOLD)
+        if state.completed:
+            latest = f"Latest discovery: {TECHNOLOGIES[state.completed[-1]].name}"
+            text(surface, shorten(latest, 745, 14), (84, top+68), 14, MUTED)
+    pg.draw.line(surface, LINE, (862, top+15), (862, top+81))
+    draw_research_points(surface, pg.Rect(885, top+9, 466, 78), points, cost, rate, output_caption(game))
 
 
 def draw_choice_row(app, technology, rect):
@@ -90,7 +157,7 @@ def draw_choice_row(app, technology, rect):
     disabled = technology.id == "ascension_theory" and "science" not in game.victory_conditions
     label = {"active": "Researching", "discovered": "Discovered", "excluded": "Not chosen",
              "locked": "Complete all branches" if technology.id == "ascension_theory" else "Locked",
-             "available": "Switch →" if game.technology.project else "Choose →"}[status]
+             "available": "" if game.technology.project else "Choose →"}[status]
     if disabled:
         label = "Disabled in setup"
     color = GOLD if status == "active" else CYAN if status in ("available", "discovered") else FAINT
@@ -104,7 +171,8 @@ def draw_choice_row(app, technology, rect):
         pg.draw.rect(surface, (25, 46, 55), r.inflate(-2, -2), border_radius=2)
     name_width = r.w-36-font(14).size(label)[0]
     text(surface, shorten(technology.name, name_width, 16), (r.x+10, r.y+3), 16, color)
-    text(surface, label, (r.right-10, r.y+5), 14, color, right=True)
+    if label:
+        text(surface, label, (r.right-10, r.y+5), 14, color, right=True)
 
 
 def draw_field_overview(app):
@@ -192,8 +260,6 @@ def draw_six_fields(app):
             draw_choice_row(app, technology, (x+7, y+65+row*28, width-14, 27))
     app.button('research_save', 'Save · F5', (64, 835, 172, 44), app.save_game)
     app.button('research_pause', 'Menu', (250, 835, 132, 44), app.pause)
-    text(surface, shorten('Choose one of three · Completion unlocks the next tier', 404, 12, "sans"), (409, 831), 12, MUTED)
-    text(surface, shorten('Field heading: details · Right-click: information · Invested RP transfers', 404, 10, "sans"), (409, 855), 10, FAINT)
 
 
 def draw_branch_detail(app):
@@ -211,33 +277,7 @@ def draw_branch_detail(app):
     text(surface, "Choose one technology per tier. Completing it unlocks all choices in the next tier.",
          (66, 251), 14, MUTED)
 
-    panel(surface, (64, 284, 1312, 113))
-    text(surface, "CURRENT PROJECT", (85, 298), 9, MUTED, "mono", 1)
-    if state.project:
-        active, cost = state.project, state.project_cost
-        text(surface, shorten(active.name, 628, 23), (85, 317), 23, INK)
-        remaining = cost-state.progress
-        turns = math.ceil(remaining/rate) if rate else None
-        eta = f"{turns} {'turn' if turns == 1 else 'turns'} at current output" if rate else "Build a research lab to make progress"
-        text(surface, f"{state.progress} / {cost} RP · {eta}", (86, 352), 12, CYAN if rate else GOLD)
-        pg.draw.rect(surface, LINE, (86, 379, 624, 4))
-        pg.draw.rect(surface, CYAN, (86, 379, round(624*state.progress/cost), 4))
-        app.button("research_show_active", "View", (740, 326, 100, 40),
-                   app.show_research_project)
-        if state.active:
-            app.technology_info_region(active.id, (85, 317, 755, 64))
-    else:
-        text(surface, "Choose a technology below", (85, 321), 23, INK)
-        caption = f"Latest discovery: {TECHNOLOGIES[state.completed[-1]].name}." if state.completed else "Build a research lab to generate research points."
-        text(surface, caption, (86, 361), 12, MUTED)
-    for x, width, label, value, caption in (
-        (885, 175, "RESEARCH OUTPUT", f"+{rate} RP", output_caption(game)),
-        (1082, 272, "BANKED POINTS", f"{game.research:,} RP", "applied when you choose"),
-    ):
-        pg.draw.line(surface, LINE, (x-22, 307), (x-22, 378))
-        text(surface, shorten(label, width, 14, "mono"), (x, 303), 14, MUTED, "mono")
-        text(surface, shorten(value, width, 25), (x, 327), 25, CYAN)
-        text(surface, shorten(caption, width, 14), (x, 365), 14, MUTED)
+    draw_project_summary(app, rate, top=292)
 
     for index, item in enumerate(BRANCHES.values()):
         y = 419+index*44
