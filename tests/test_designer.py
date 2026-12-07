@@ -294,6 +294,7 @@ class DesignerUITests(unittest.TestCase):
         self.assertEqual(game.planet_at(0, 2).construction_queue[0].design, original)
         self.assertEqual(self.app.storage.load(self.app.storage.saves_dir/"autosave.json")[0], game)
         self.app.open_production()
+        self.app.render()
         while "production_build_design_1" not in {b.key for b in self.app.buttons}:
             self.click("ship_catalog_next")
         self.click("production_build_design_1")

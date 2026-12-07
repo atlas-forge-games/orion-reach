@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
-from math import ceil
+from math import ceil, dist
 from pathlib import Path
 import pygame as pg
 
@@ -25,7 +25,7 @@ from .encounter_view import draw_encounters
 from .hyperlane_art import draw_network
 from . import hyperlanes
 from .frame_cache import frame_queries
-from .planet_view import draw_planet_overview, draw_production, worker_row_rect, worker_selection_count
+from .planet_view import draw_planet_overview, draw_production, production_ship_detail, worker_row_rect, worker_selection_count
 from .colony_view import draw_colony, turn_label
 from .empire import FILTERS, SORT_KEYS, colony_rows
 from .empire_scroll import ColonyScroll, row_key, handle_input as handle_empire_input
@@ -127,6 +127,8 @@ class App:
         self.buttons=[]
         self.technology_regions=[]
         self.module_regions=[]
+        self.production_cards={}
+        self.last_production_click=None
         self.production_info_regions=[]
         self.focus=None
         self.keyboard_mode=False
@@ -265,6 +267,8 @@ class App:
             self.map_order_ids=()
             self.fleet_popup=False
         self.screen=screen
+        self.last_production_click=None
+        self.production_cards.clear()
         self.clear_worker_selection()
         self.buttons=[]
         self.technology_regions=[]
@@ -2253,6 +2257,29 @@ class App:
         planet=self.game.planet_at(self.game.selected_system,self.game.selected_planet)
         self.production_page=max(0,min(max(0,(len(planet.construction_queue)-1)//6),self.production_page+delta))
 
+    def production_card_at(self,pos):
+        return next((item for item,rect in self.production_cards.items() if rect.collidepoint(pos)),None)
+
+    def click_production_card(self,item,event,*,on_button):
+        previous=self.last_production_click
+        now=pg.time.get_ticks()
+        self.last_production_click=(item,now,event.pos,on_button)
+        activate=on_button
+        if previous:
+            previous_item,when,position,used_button=previous
+            clicks=getattr(event,"clicks",None)
+            if clicks is None:
+                double=not (on_button and used_button) and now-when<=400 and dist(event.pos,position)<=6
+            else:
+                double=clicks>=2
+            if double and (previous_item==item or used_button):
+                # Queue acts on the first click and can move another card under the pointer.
+                self.last_production_click=None
+                activate=not used_button
+        if activate:
+            button=next(b for b in self.buttons if b.key=="production_build_"+item)
+            self.activate(button)
+
     def choose_production(self,item_id):
         from .surface_construction import begin_preview
         if begin_preview(self,item_id):
@@ -2319,6 +2346,10 @@ class App:
             self.focus="dialog_close"
             self.buttons=[]
             self.pressed=None
+        elif identifier in SHIP_TYPES or self.game.design_for(identifier):
+            spec=self.game.project_spec(identifier)
+            self.show_resource_detail(spec.name,production_ship_detail(self.game,identifier,spec),self.focus)
+            self.dialog["production_info"]=identifier
         else:
             return
         self.keyboard_mode=True
@@ -2469,6 +2500,9 @@ class App:
     def handle_event(self,event):
         if self.turn_busy and event.type in TURN_INPUT_EVENTS:
             return
+        if self.last_production_click and (event.type in (pg.KEYDOWN,pg.MOUSEWHEEL,pg.WINDOWFOCUSLOST) or
+                event.type in (pg.MOUSEBUTTONDOWN,pg.MOUSEBUTTONUP) and event.button!=1):
+            self.last_production_click=None
         if (event.type in (pg.MOUSEBUTTONDOWN,pg.MOUSEBUTTONUP,pg.MOUSEMOTION) and
                 getattr(self,'_rendered_window_size',None) != self.window.get_size()):
             self.render()
@@ -2509,8 +2543,8 @@ class App:
                     self.cancel_dialog()
             else:
                 if self.screen=="production":
-                    identifier=next((item for item,rect in reversed(self.production_info_regions)
-                                     if rect.collidepoint(self.mouse)),None)
+                    identifier=self.production_card_at(self.mouse) or next(
+                        (item for item,rect in reversed(self.production_info_regions) if rect.collidepoint(self.mouse)),None)
                     if identifier:
                         self.show_production_info(identifier)
                         return
@@ -2556,8 +2590,10 @@ class App:
                          and b.rect.collidepoint(self.mouse))
                 hovered=min(objects, key=lambda b: (b.rect.centerx-self.mouse[0])**2
                             +(b.rect.centery-self.mouse[1])**2)
+            card=self.production_card_at(self.mouse) if self.screen=="production" and not self.dialog else None
+            target=hovered.key if hovered else card
             if event.type==pg.MOUSEBUTTONDOWN:
-                self.pressed=hovered.key if hovered else None
+                self.pressed=target
                 if hovered is None:
                     if self.screen=="galaxy" and self.fleet_popup and not self.dialog:
                         self.close_fleet_popup()
@@ -2566,8 +2602,12 @@ class App:
             else:
                 pressed=self.pressed
                 self.pressed=None
-                if hovered and hovered.key==pressed:
-                    self.activate(hovered)
+                if card and target==pressed and (not hovered or hovered.key=="production_build_"+card):
+                    self.click_production_card(card,event,on_button=hovered is not None)
+                else:
+                    self.last_production_click=None
+                    if hovered and hovered.key==pressed:
+                        self.activate(hovered)
         if event.type==pg.MOUSEWHEEL and self.screen=="load" and not self.dialog:
             self.change_load_page(-1 if event.y>0 else 1)
         if event.type==pg.MOUSEWHEEL and self.screen in ("fleets","shipyard") and not self.dialog and event.y:
@@ -3374,6 +3414,7 @@ class App:
         self.buttons=[]
         self.technology_regions=[]
         self.module_regions=[]
+        self.production_cards.clear()
         self.production_info_regions=[]
         self.canvas.text_regions=[]
         if self.screen not in ("splash", "menu"):

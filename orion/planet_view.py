@@ -27,6 +27,7 @@ ROLE_COLORS = {"farmers": GREEN, "workers": GOLD, "scientists": SCIENCE, "miners
 ROLE_LABELS = {"farmers": "FARMING", "workers": "INDUSTRY", "scientists": "RESEARCH", "miners": "MINING"}
 MAX_WORKER_ICONS = 24
 SURFACE_RECT = (24, 314, 1392, 492)
+CATALOG_PAGE_SIZE = 10
 
 
 def worker_row_rect(role):
@@ -458,13 +459,31 @@ def draw_planet_overview(app):
     draw_preview(app, scene_rect)
 
 
+def production_ship_detail(game, item_id, spec):
+    if item_id == "colony_ship":
+        return f"Found a colony with {game.starting_colonists()} B population · Unarmed"
+    if item_id == "outpost_ship":
+        return "Establish a planetary refuelling outpost · Unarmed"
+    if item_id == "mothership":
+        from . import motherships
+        return f"{motherships.CAPACITY} B capacity · Defensive lasers · {motherships.BASIC_SHIELDS} shields"
+    if spec.drone_bays:
+        from . import combat
+        return (f"{spec.hull} hull · {spec.drone_bays * combat.DRONES_PER_BAY} active drones · "
+                f"{spec.drone_bays * combat.LAUNCHES_PER_BAY} launches")
+    detail = f"{spec.hull} hull · {spec.damage} volley"
+    if item_id not in SHIP_TYPES:
+        detail += f" · {spec.shields} shields"
+    return detail
+
+
 def production_catalog(app, identifiers, *, x, width, page_field, key, title):
     """An independently paged column, keeping buildings and ships in fixed places."""
     game, surface = app.game, app.canvas
     planet = game.planet_at(game.selected_system, game.selected_planet)
     identifiers = [item for item in identifiers
                    if game.project_error(game.selected_system, game.selected_planet, item) is None]
-    pages = max(1, math.ceil(len(identifiers)/5))
+    pages = max(1, math.ceil(len(identifiers)/CATALOG_PAGE_SIZE))
     page = max(0, min(getattr(app, page_field), pages-1))
     setattr(app, page_field, page)
     text(surface, title, (x, 119), 12, GOLD, "mono", 1)
@@ -478,32 +497,23 @@ def production_catalog(app, identifiers, *, x, width, page_field, key, title):
         else:
             message = "No available "+title.lower()+"."
         paragraph(surface, message, (x+20, 180), width-40, 17, MUTED, 27)
-    for i, item_id in enumerate(identifiers[page*5:page*5+5]):
+    start = page * CATALOG_PAGE_SIZE
+    for i, item_id in enumerate(identifiers[start:start+CATALOG_PAGE_SIZE]):
         spec = game.project_spec(item_id)
         design = game.design_for(item_id)
-        y = 146+i*128
-        panel(surface, (x, y, width, 119))
-        if item_id in BUILDINGS:
-            app.production_info_regions.append((item_id, pg.Rect(x, y, width, 119)))
-        project_art(surface, item_id, (x+10, y+14, 65, 72), design, habitat=planet.habitat)
-        text(surface, shorten(display_name(spec, planet.habitat), width-100, 18), (x+85, y+6), 18, INK)
+        card = pg.Rect(x, 146+i*63, width, 59)
+        app.production_cards[item_id] = card
+        panel(surface, card)
+        project_art(surface, item_id, (x+9, card.y+5, 48, 49), design, habitat=planet.habitat)
+        action_rect = pg.Rect(card.right-96, card.centery-15, 84, 30)
+        text_x = x+66
+        text_width = action_rect.left-text_x-10
+        text(surface, shorten(display_name(spec, planet.habitat), text_width, 18), (text_x, card.y+7), 18, INK)
         price = game.project_price(item_id)
         upkeep = building_maintenance(item_id, game.bonuses_for()) if item_id in BUILDINGS else getattr(spec, "maintenance", 0)
         cost = f"{price} RES · {spec.work_cost} work"+(f" · {upkeep} CR/turn" if upkeep else "")
-        text(surface, shorten(cost, width-100, 14), (x+85, y+33), 14, GOLD)
-        if item_id not in BUILDINGS:
-            detail = ("50 B capacity · Defensive lasers · 12 shields" if item_id == "mothership" else
-                      f"{design.hull} hull · {design.damage} volley · {design.shields} shields" if design
-                      else f"{spec.hull} hull · {spec.damage} volley" if item_id in SHIP_TYPES
-                      else "Unlock a scientific victory")
-            if getattr(spec, "drone_bays", 0):
-                detail = f"{spec.hull} hull · {spec.drone_bays*2} active drones · {spec.drone_bays*4} launches"
-            if item_id == "outpost_ship":
-                detail = "Establish a planetary refuelling outpost · Unarmed"
-            elif item_id == "colony_ship":
-                detail = f"Found a colony with {game.starting_colonists()} B population · Unarmed"
-            text(surface, shorten(detail, width-100, 11), (x+85, y+64), 11, CYAN)
-        app.button("production_build_"+item_id, "Place" if app.surface_build_request and item_id in BUILDINGS else "Queue", (x+width-116, y+85, 100, 26),
+        text(surface, shorten(cost, text_width, 14), (text_x, card.y+32), 14, GOLD)
+        app.button("production_build_"+item_id, "Place" if app.surface_build_request and item_id in BUILDINGS else "Queue", action_rect,
                    lambda chosen=item_id: app.choose_production(chosen))
     app.button(key+"_previous", "←", (x, 785, 64, 30),
                lambda: setattr(app, page_field, page-1), enabled=page > 0)
@@ -563,7 +573,6 @@ def draw_production(app):
     app.button("production_previous", "←", (502, 701, 64, 30), lambda: app.change_production_page(-1), enabled=app.production_page > 0)
     app.button("production_next", "→", (834, 701, 64, 30), lambda: app.change_production_page(1), enabled=app.production_page < pages-1)
     text(surface, f"Page {app.production_page+1} / {pages}", (667, 709), 12, MUTED)
-    text(surface, "× refunds unused construction payments.", (502, 748), 11, MUTED)
     panel(surface, (40, 836, 768, 54))
     app.production_info_regions.append((TRADE_GOODS.id, pg.Rect(40, 836, 768, 54)))
     rate = game.trade_goods_income(planet)
