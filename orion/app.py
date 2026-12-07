@@ -11,7 +11,7 @@ import pygame as pg
 from .art import Backdrop, SIZE
 from .window_layout import interface_scale, reference_layout, view_profile
 from .audio import Audio
-from .branding import SPLASH_SECONDS, StudioBrand
+from .branding import SPLASH_SECONDS, STUDIO_NAME, StudioBrand
 from . import GAME_TITLE, __version__
 from .title_screen import draw_menu
 from .model import GALAXY_SIZES, PLAYER, RIVAL, RuleError, SaveError, new_game
@@ -131,6 +131,7 @@ class App:
         self.last_production_click=None
         self.production_info_regions=[]
         self.focus=None
+        self.menu_focus=None
         self.keyboard_mode=False
         self.mouse=(-1,-1)
         self.pressed=None
@@ -2525,6 +2526,14 @@ class App:
                 return
         if event.type==pg.WINDOWFOCUSLOST:
             self.pressed=None
+        if (self.screen=="menu" and not self.dialog and
+                event.type in (pg.MOUSEMOTION,pg.MOUSEBUTTONDOWN,pg.MOUSEBUTTONUP)):
+            # Several pointer events can arrive between frames, including a move off a button.
+            point=self.logical_pos(event.pos)
+            for button in self.buttons:
+                if button.enabled and button.rect.collidepoint(point):
+                    self.focus=self.menu_focus=button.key
+                    break
         if event.type==pg.MOUSEMOTION:
             self.mouse=self.logical_pos(event.pos)
             self.keyboard_mode=False
@@ -2848,6 +2857,8 @@ class App:
     def is_active(self,button):
         if self.dialog and not button.key.startswith("dialog_"):
             return False
+        if self.screen=="menu" and not self.dialog:
+            return self.focus==button.key
         return ((self.keyboard_mode and self.focus==button.key) or
                 (not self.keyboard_mode and button.rect.collidepoint(self.mouse)))
 
@@ -2886,7 +2897,8 @@ class App:
         if self.screen in GAME_SCREENS and self.screen not in ("combat","ground","result","council"):
             self.button("open_objectives","Objectives",(1191,31,185,64),self.open_objectives,"command",icon="objectives",shortcut="V")
         else:
-            text(self.canvas,f"PROTOTYPE  /  {__version__.rsplit('.',1)[0]}",(1376,58),11,MUTED,"mono",right=True)
+            build = f"VERSION  /  {__version__}" if self.screen=="about" else f"PROTOTYPE  /  {__version__.rsplit('.',1)[0]}"
+            text(self.canvas,build,(1376,58),11,MUTED,"mono",right=True)
         pg.draw.line(self.canvas,LINE,(64,107),(1376,107))
         if back:
             self.button("back","←  Back",(62,126,118,46),back,"ghost")
@@ -3254,18 +3266,18 @@ class App:
 
     def draw_about(self):
         self.chrome("ABOUT",lambda:self.go("menu"))
-        self.heading("A FIRST STEP INTO A LARGER GALAXY",GAME_TITLE, "An original Python prototype inspired by classic space strategy games.")
+        self.heading(STUDIO_NAME.upper(),GAME_TITLE,
+                     "Explore star systems, settle worlds and design ships for turn-based fleet battles.")
         panel(self.canvas,(256,335,928,407))
-        text(self.canvas,"WHAT YOU CAN DO",(282,364),11,GOLD,"mono",1)
-        paragraph(self.canvas,"Lead an empire, research technologies and negotiate with rival civilizations. Fight fleet battles and invade colonies. Win by conquest, a Galactic Council election, or your civilization's unique legacy.",
-                  (282,403),840,20,INK,34)
-        text(self.canvas,"WHAT COMES NEXT",(282,513),11,GOLD,"mono",1)
-        paragraph(self.canvas,"Food shipments, more empires, shields and advanced weapons. Assign colony workers to farming, industry, research or mining, manage construction, and grow toward each world's population limit.",
-                  (282,552),840,18,MUTED,32)
-        text(self.canvas,"Artwork generated with OpenAI tools · Procedural effects · DejaVu fonts · pygame-ce",(282,645),13,MUTED)
-        text(self.canvas,"Music: Distant Stars · alexander_kies · Created with Suno",(282,667),12,MUTED)
-        text(self.canvas,"Proprietary development license · Free personal playtesting and private mods",(282,689),13,INK)
-        text(self.canvas,"Terms and notices: LICENSE · ASSET_LICENSE.md · THIRD_PARTY_NOTICES.md",(282,713),12,MUTED)
+        text(self.canvas,"PATHS TO VICTORY",(282,364),11,GOLD,"mono",1)
+        paragraph(self.canvas,"Win by conquest, earn the votes to lead the Galactic Council, or pursue your civilization's own goal. "
+                  "As the Wanderers, you can win by discovering every forgotten hyperlane.",
+                  (282,400),866,19,INK,30)
+        text(self.canvas,"CREDITS",(282,530),11,GOLD,"mono",1)
+        text(self.canvas,"Artwork generated with OpenAI tools · Procedural effects · DejaVu fonts · pygame-ce",(282,568),13,MUTED)
+        text(self.canvas,"Music · Distant Stars by alexander_kies · Created with Suno",(282,601),13,MUTED)
+        text(self.canvas,"Proprietary development license · Free personal playtesting and private mods",(282,666),13,INK)
+        text(self.canvas,"Terms and notices · LICENSE · ASSET_LICENSE.md · THIRD_PARTY_NOTICES.md",(282,700),12,MUTED)
         text(self.canvas,"CONTROLS",(256,764),11,GOLD,"mono",1)
         text(self.canvas,"Mouse / Tab / ↑ ↓ + Enter    Esc: back or pause    F11: fullscreen",(256,795),15,INK)
 

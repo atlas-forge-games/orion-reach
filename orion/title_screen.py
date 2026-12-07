@@ -152,23 +152,23 @@ def draw_menu(app):
     if app.game:
         actions.insert(0, ("resume", "Continue", lambda: app.go(app.campaign_view)))
     top, height, step = (446, 58, 67) if app.game else (462, 66, 80)
-    geometry = [(key, pg.Rect(94, top+index*step, 442, height))
-                for index, (key, _label, _action) in enumerate(actions)]
-
-    # The default first entry is golden; hovering or navigating moves the
-    # selected golden plaque. Keep a single visual selection at a time.
-    selected_key = actions[0][0]
-    if app.keyboard_mode:
-        selected_key = next((key for key, _rect in geometry if key == app.focus),
-                            selected_key)
-    else:
-        selected_key = next((key for key, rect in geometry
-                             if rect.collidepoint(app.mouse)), selected_key)
-    for (key, label, action), (_, rect) in zip(actions, geometry):
-        app.button(key, label, rect, action,
+    bounds = {key: pg.Rect(94, top+index*step, 442, height)
+              for index, (key, _label, _action) in enumerate(actions)}
+    bounds["about"] = pg.Rect(1174, 844, 234, 42)
+    if app.menu_focus not in bounds:
+        app.menu_focus = None
+    if not app.dialog:
+        if app.focus in bounds:
+            app.menu_focus = app.focus
+        if not app.keyboard_mode:
+            app.menu_focus = next((key for key, rect in bounds.items() if rect.collidepoint(app.mouse)),
+                                  app.menu_focus)
+        app.focus = app.menu_focus
+    selected_key = app.menu_focus or actions[0][0]
+    for key, label, action in actions:
+        app.button(key, label, bounds[key], action,
                    "title_primary" if key == selected_key else "title_menu")
     text(app.canvas, f"PROTOTYPE  /  {__version__}", (1398, 24), 10, MUTED, "mono", 1, right=True)
     pg.draw.line(app.canvas, (101, 109, 115), (32, 837), (1408, 837))
     app.brand.draw_menu_credit(app.canvas)
-    text(app.canvas, "MOUSE / ↑ ↓ + ENTER", (635, 860), 9, MUTED, "mono", 1)
-    app.button("about", "About the prototype", (1174, 844, 234, 42), lambda: app.go("about"), "ghost")
+    app.button("about", "About the game", bounds["about"], lambda: app.go("about"), "ghost")

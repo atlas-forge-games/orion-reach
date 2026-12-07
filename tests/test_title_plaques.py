@@ -1,4 +1,4 @@
-"""Engraved title menu assets and keyboard/mouse selection (v0.97.1)."""
+"""Engraved title menu assets and retained mouse and keyboard selection."""
 from pathlib import Path
 import struct
 
@@ -48,6 +48,8 @@ def test_pointer_and_keyboard_move_single_selected_plaque(monkeypatch):
             self.keyboard_mode = False
             self.mouse = (200, 570)  # The second button: Load Game
             self.focus = None
+            self.menu_focus = None
+            self.dialog = None
             self.buttons = []
             self.campaign_view = "galaxy"
 
@@ -63,13 +65,22 @@ def test_pointer_and_keyboard_move_single_selected_plaque(monkeypatch):
         def quit_request(self):
             pass
 
-    monkeypatch.setattr(title_screen, "text", lambda *args, **kwargs: None)
+    labels = []
+    monkeypatch.setattr(title_screen, "text", lambda _canvas, label, *args, **kwargs: labels.append(label))
     app = MenuApp()
     title_screen.draw_menu(app)
     selected = [key for key, _label, _rect, style in app.buttons
                 if style == "title_primary"]
     assert selected == ["load"]
     assert [key for key, *_ in app.buttons][:4] == ["new", "load", "settings", "quit"]
+    assert app.buttons[-1][:2] == ("about", "About the game")
+    assert not any("MOUSE" in label for label in labels)
+
+    app.buttons.clear()
+    app.mouse = (800, 500)
+    title_screen.draw_menu(app)
+    assert [key for key, _label, _rect, style in app.buttons
+            if style == "title_primary"] == ["load"]
 
     app.buttons.clear()
     app.keyboard_mode = True
@@ -85,3 +96,57 @@ def test_pointer_and_keyboard_move_single_selected_plaque(monkeypatch):
     assert app.buttons[0][0:2] == ("resume", "Continue")
     assert [key for key, _label, _rect, style in app.buttons
             if style == "title_primary"] == ["resume"]
+
+    app.buttons.clear()
+    app.game = None
+    title_screen.draw_menu(app)
+    assert [key for key, _label, _rect, style in app.buttons
+            if style == "title_primary"] == ["new"]
+
+
+def test_menu_remembers_mouse_keyboard_and_about_through_real_events(tmp_path, monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    pg = pytest.importorskip("pygame")
+    from orion.app import App
+
+    app = App(tmp_path, capture=True)
+
+    def button(key):
+        return next(b for b in app.buttons if b.key == key)
+
+    def move(point):
+        return pg.event.Event(pg.MOUSEMOTION, pos=app.window_pos(point))
+
+    def key(code):
+        return pg.event.Event(pg.KEYDOWN, key=code, mod=0)
+
+    def send(*events):
+        app.process_events(events)
+        app.render()
+
+    def gold():
+        return [b.key for b in app.buttons if b.style == "title_primary"]
+
+    try:
+        app.render()
+        assert gold() == ["new"]
+        sky = (800, 400)
+        send(move(button("settings").rect.center), move(sky))
+        assert app.focus == "settings" and gold() == ["settings"]
+        send(key(pg.K_DOWN), move(sky))
+        assert app.focus == "quit" and gold() == ["quit"]
+        send(key(pg.K_RETURN))
+        assert app.dialog and app.focus == "dialog_cancel"
+        send(key(pg.K_ESCAPE))
+        assert not app.dialog and gold() == ["quit"]
+        send(move(button("about").rect.center), move(sky))
+        assert app.is_active(button("about")) and gold() == []
+        send(key(pg.K_RETURN))
+        assert app.screen == "about"
+        send(key(pg.K_ESCAPE))
+        assert app.screen == "menu" and app.is_active(button("about"))
+        send(key(pg.K_DOWN))
+        assert app.focus == "new" and gold() == ["new"]
+    finally:
+        pg.quit()
