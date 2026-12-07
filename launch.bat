@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+pushd "%~dp0" || exit /b 1
 if not exist ".venv\Scripts\python.exe" (
     where py >nul 2>nul
     if errorlevel 1 (
@@ -8,20 +8,26 @@ if not exist ".venv\Scripts\python.exe" (
     ) else (
         py -3 -m venv .venv
     )
-    if errorlevel 1 goto failed
+    if errorlevel 1 goto setup_failed
 )
-".venv\Scripts\python.exe" -c "import pygame" >nul 2>nul
-if errorlevel 1 (
-    ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-    if errorlevel 1 goto failed
+set "launcher=tools\windows_launcher.py"
+if not exist ".git" if exist ".venv\orion-updates\launcher.py" set "launcher=.venv\orion-updates\launcher.py"
+rem Read this block before Git can replace the running batch file.
+(
+    ".venv\Scripts\python.exe" "%launcher%" %*
+    if errorlevel 1 (
+        echo.
+        echo Age of the Stars could not start. See the message above.
+        pause
+        popd
+        exit /b 1
+    )
+    popd
+    exit /b 0
 )
-".venv\Scripts\python.exe" main.py
-if errorlevel 1 goto failed
-exit /b 0
-:failed
+:setup_failed
 echo.
-echo Could not start Orion Reach. Install Python 3.10 or newer.
-echo The first launch also needs internet access to install pygame-ce.
-echo See README.md for manual setup and troubleshooting.
+echo Could not create the game environment. Install Python 3.10 or newer and try again.
 pause
+popd
 exit /b 1
