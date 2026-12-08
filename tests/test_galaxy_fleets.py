@@ -125,16 +125,16 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.app.render()
         self.app.present()
 
-    def click(self, key):
+    def click(self, key, button=1):
         self.app.render()
-        button = next(b for b in self.app.buttons if b.key == key)
-        self.click_position(button.rect.center)
+        control = next(b for b in self.app.buttons if b.key == key)
+        self.click_position(control.rect.center, button)
 
-    def click_position(self, point):
+    def click_position(self, point, button=1):
         x, y = point
         pos = self.app.window_pos((x, y))
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
-            self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
+            self.app.handle_event(pg.event.Event(kind, button=button, pos=pos))
             self.app.render()
 
     def key(self, key, mod=0):
@@ -149,16 +149,20 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         damaged.hull = damaged.max_hull//2
         self.click("map_fleet_1")
         controls = {b.key: b.rect for b in app.buttons}
-        first, second, third = (controls[f"fleet_select_{i}"] for i in (1, 2, 3))
-        self.assertEqual(first.top, second.top)
-        self.assertEqual(first.left, third.left)
-        self.assertLess(first.right, second.left)
-        self.assertLess(first.bottom, third.top)
+        row = [controls[f"fleet_select_{i}"] for i in (1, 2, 3, 4)]
+        first = row[0]
+        self.assertTrue(all(tile.top == first.top for tile in row))
+        self.assertTrue(all(a.right < b.left for a, b in zip(row, row[1:])))
         self.assertFalse({"fleet_page_next", "fleet_page_previous", "fleet_select_all", "fleet_select_none"} & controls.keys())
-        self.assertIn((first, f"{damaged.name} · Hull {damaged.hull}/{damaged.max_hull}"), app.canvas.text_regions)
+        app.handle_event(pg.event.Event(pg.MOUSEMOTION, pos=app.window_pos(first.center), rel=(0, 0), buttons=(0, 0, 0)))
+        app.render()
+        app.time += 1
+        app.render()
+        self.assertIsNone(app.text_tooltip_rect)
+        self.assertFalse(any(rect.collidepoint(first.center) for rect, _ in app.canvas.text_regions))
         border = (first.left+1, first.centery)
-        left = (first.left+first.w//4, first.bottom-15)
-        right = (first.right-first.w//4, first.bottom-15)
+        left = (first.left+first.w//4, first.bottom-9)
+        right = (first.right-first.w//4, first.bottom-9)
         self.assertEqual(app.canvas.get_at(border)[:3], SELECTED_BORDER)
         self.assertEqual(app.canvas.get_at(left)[:3], HULL_BLUE)
         self.assertEqual(app.canvas.get_at(right)[:3], HULL_TRACK)
@@ -172,12 +176,12 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         app.render()
         self.assertEqual(app.canvas.get_at(right)[:3], HULL_BLUE)
 
-    def test_portraits_reflow_and_the_page_controls_stay_in_place(self):
+    def test_four_columns_and_fixed_page_controls_across_window_sizes(self):
         app = self.app
-        app.game.ships = [Ship(i, "scout", 0) for i in range(1, 9)]
-        app.game.next_ship_id = 9
+        app.game.ships = [Ship(i, "scout", 0) for i in range(1, 15)]
+        app.game.next_ship_id = 15
         app.open_map_fleet(1)
-        for size, scale, columns in (((1440, 900), 100, 2), ((1280, 800), 175, 3), ((720, 1000), 175, 3)):
+        for size, scale in (((1440, 900), 100), ((1280, 800), 175), ((720, 1000), 175)):
             with self.subTest(window=size, scale=scale):
                 app.window = pg.display.set_mode(size)
                 app.settings['ui_scale'] = scale
@@ -185,9 +189,9 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
                 app.render()
                 app.present()
                 tiles = [b.rect for b in app.buttons if b.key.startswith("fleet_select_")]
-                self.assertEqual(len(tiles), 6)
-                self.assertEqual(len({r.x for r in tiles}), columns)
-                self.assertEqual(len({r.y for r in tiles}), 6//columns)
+                self.assertEqual(len(tiles), 12)
+                self.assertEqual(len({r.x for r in tiles}), 4)
+                self.assertEqual(len({r.y for r in tiles}), 3)
                 self.assertTrue(all(app.fleet_popup_rect.contains(r) for r in tiles))
                 self.assertTrue(app.galaxy_layout.inspector.contains(app.fleet_popup_rect))
                 next_page = next(b.rect for b in app.buttons if b.key == "fleet_page_next")
@@ -196,7 +200,7 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
                 self.click("fleet_page_next")
                 self.assertEqual(app.manifest_page, 1)
                 self.assertEqual([b.key for b in app.buttons if b.key.startswith("fleet_select_")],
-                                 ["fleet_select_7", "fleet_select_8"])
+                                 ["fleet_select_13", "fleet_select_14"])
                 last = next(b for b in app.buttons if b.key == "fleet_page_next")
                 self.assertFalse(last.enabled)
                 self.assertEqual(last.rect, next_page)
@@ -222,6 +226,111 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.click("star_1")
         self.assertEqual(self.app.screen, "galaxy")
         self.assertEqual(self.app.game.selected_system, 1)
+
+    def test_right_click_reads_the_built_ship_without_changing_the_fleet_order(self):
+        from orion.improvements import improve_design
+        from orion.ship_fitting import build_design
+        app = self.app
+        app.window = pg.display.set_mode((1440, 900))
+        built = improve_design(build_design("design_1", "Wayfarer", "frigate", ("laser", "shield")),
+                               {"laser:power": 2})
+        app.game.ships[0] = Ship(1, "frigate", 0, hull=13, design=built)
+        app.game.designs = [build_design("design_1", "Revised blueprint", "frigate", ("torpedo",))]
+        self.click("map_fleet_1")
+        self.click("fleet_select_1")
+        order = app.map_order_ids
+        before = app.game.to_dict()
+        self.click("fleet_select_1", button=3)
+        report = app.dialog["ship_info"]
+        self.assertEqual(report.ship.name, "Wayfarer 001")
+        self.assertEqual(dict(report.stats)["Hull"], f"13 / {built.hull}")
+        self.assertEqual(dict(report.stats)["Shields"], str(built.shields))
+        self.assertEqual(dict(report.stats)["Volley damage"], str(built.damage))
+        self.assertEqual(dict(report.stats)["Build cost"], f"{app.game.project_price('frigate', spec=built):,} RES")
+        laser = built.specs[0]
+        self.assertIn(f"{laser.damage} damage", dict(report.overview)["Armament"])
+        self.assertIn("Weapon mount 1", dict(report.equipment)[f"1× {laser.name}"])
+        self.assertIn("Power 2", dict(report.equipment)[f"1× {laser.name}"])
+        self.assertNotIn("torpedo", dict(report.overview)["Installed equipment"].lower())
+        self.click("ship_tab_equipment")
+        self.assertEqual(app.dialog["info_tab"], "equipment")
+        self.click("ship_info_next")
+        self.assertEqual(app.dialog["info_page"], 1)
+        self.click("ship_tab_overview")
+        self.assertEqual(app.dialog["info_page"], 0)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(app.dialog)
+        self.assertTrue(app.fleet_popup)
+        self.assertEqual(app.map_order_ids, order)
+        self.assertNotIn(1, app.fleet_selected_ids)
+        self.assertEqual(app.game.to_dict(), before)
+        self.click("star_1")
+        self.assertEqual(tuple(s.id for s in app.game.ships if s.departure_pending), order)
+
+    def test_right_click_on_later_page_returns_to_same_portraits(self):
+        app = self.app
+        app.game.ships = [Ship(i, "scout", 0) for i in range(1, 13)] + [Ship(13, "colony_ship", 0)]
+        app.game.next_ship_id = 14
+        self.click("map_fleet_1")
+        self.click("fleet_page_next")
+        self.click("fleet_select_13", button=3)
+        report = app.dialog["ship_info"]
+        self.assertEqual(report.ship.id, 13)
+        self.assertIn("settlers", dict(report.overview)["Colony mission"])
+        self.assertFalse(report.equipment)
+        self.click_position((30, 30), button=3)
+        self.assertIsNone(app.dialog)
+        self.assertEqual(app.manifest_page, 1)
+        self.assertIn("fleet_select_13", [b.key for b in app.buttons])
+
+    def test_right_click_on_a_mothership_home_icon_inspects_its_habitat(self):
+        from orion import motherships
+        app = self.app
+        app.game = new_game(seed=2408, race_id="wanderers", with_ai=False, with_guardians=False)
+        ship = motherships.homes(app.game)[0]
+        app.open_map_fleet(ship.id)
+        self.click(f"mothership_open_{ship.id}", button=3)
+        report = app.dialog["ship_info"]
+        self.assertEqual(report.ship, ship)
+        self.assertIn(f"{ship.habitat.population} / {motherships.CAPACITY}", dict(report.overview)["Mobile colony"])
+        self.assertEqual(dict(report.stats)["Shields"], str(motherships.BASIC_SHIELDS))
+        self.assertEqual(app.screen, "galaxy")
+
+    def test_compact_ship_report_pages_and_closes_at_high_ui_scale(self):
+        from orion.ship_fitting import build_design
+        app = self.app
+        app.window = pg.display.set_mode((720, 840))
+        app.settings["ui_scale"] = 175
+        design = build_design("design_1", "Escort", "frigate", ("laser", "torpedo", "shield", "engine"))
+        app.game.ships[0] = Ship(1, "frigate", 0, design=design)
+        app.open_map_fleet(1)
+        app.render()
+        tile = next(b.rect for b in app.buttons if b.key == "fleet_select_1")
+        app.display_view.ensure_visible(tile)
+        app.present()
+        self.click("fleet_select_1", button=3)
+        self.click("ship_tab_equipment")
+        self.click("ship_info_next")
+        self.assertEqual(app.dialog["info_page"], 1)
+        close = next(b.rect for b in app.buttons if b.key == "dialog_close")
+        self.assertTrue(app.window.get_rect().collidepoint(app.window_pos(close.center)))
+        self.click("dialog_close")
+        self.assertIsNone(app.dialog)
+        self.assertTrue(app.fleet_popup)
+
+    def test_inspecting_a_visible_rival_keeps_its_queued_destination_hidden(self):
+        app = self.app
+        app.game = fixture(ai=True)
+        app.game.fog_of_war = True
+        enemy = Ship(5, "frigate", 0, owner=RIVAL, destination=1, turns_remaining=3,
+                     travel_total=3, departure_pending=True)
+        app.game.ships.append(enemy)
+        app.game.next_ship_id = 6
+        app.open_map_fleet(enemy.id)
+        self.click("fleet_select_5", button=3)
+        report = app.dialog["ship_info"]
+        self.assertEqual(report.subtitle, f"Frigate · {app.game.empire_name_for(RIVAL)} · At {app.game.system_name(0)}")
+        self.assertFalse(app.fleet_selected_ids)
 
     def test_hover_and_close_never_issue_orders(self):
         self.click("map_fleet_1")
@@ -254,8 +363,8 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.assertTrue(all(s.departure_pending for s in self.app.game.ships))
 
     def test_all_none_and_selection_across_manifest_pages(self):
-        self.app.game.ships = [Ship(i, "frigate", 0) for i in range(1, 15)]
-        self.app.game.next_ship_id = 15
+        self.app.game.ships = [Ship(i, "frigate", 0) for i in range(1, 27)]
+        self.app.game.next_ship_id = 27
         self.click("map_fleet_1")
         self.key(pg.K_d, pg.KMOD_CTRL)
         self.assertFalse(self.app.map_order_ids)
@@ -265,17 +374,17 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.click("fleet_select_2")
         self.key(pg.K_PAGEDOWN)
         self.key(pg.K_RETURN)
-        self.assertEqual(self.app.fleet_selected_ids, {2, 7})
+        self.assertEqual(self.app.fleet_selected_ids, {2, 13})
         self.app.handle_event(pg.event.Event(pg.MOUSEWHEEL, y=-1, x=0))
         self.app.render()
-        self.click("fleet_select_14")
-        self.assertEqual(self.app.fleet_selected_ids, {2, 7, 14})
+        self.click("fleet_select_26")
+        self.assertEqual(self.app.fleet_selected_ids, {2, 13, 26})
         self.key(pg.K_RIGHT)
         self.key(pg.K_RETURN)
-        self.assertEqual([s.id for s in self.app.game.ships if s.departure_pending], [2, 7, 14])
+        self.assertEqual([s.id for s in self.app.game.ships if s.departure_pending], [2, 13, 26])
         self.click("map_fleet_1")
         self.key(pg.K_a, pg.KMOD_CTRL)
-        self.assertEqual(len(self.app.fleet_selected_ids), 11)
+        self.assertEqual(len(self.app.fleet_selected_ids), 23)
 
     def test_rival_and_transit_fleets_are_inspection_only(self):
         self.app.game = fixture(ai=True)
@@ -286,6 +395,9 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.assertFalse(self.app.fleet_selected_ids)
         self.assertFalse(any(b.key == "fleet_choose_destination" for b in self.app.buttons))
         self.assertFalse(any(b.key == "fleet_select_all" for b in self.app.buttons))
+        self.click("fleet_select_5", button=3)
+        self.assertEqual(self.app.dialog["ship_info"].ship.owner, RIVAL)
+        self.click("dialog_close")
         self.assertFalse(self.app.fleet_selected_ids)
         self.key(pg.K_ESCAPE)
         self.app.game.send_ships([1, 2], 1)
@@ -293,6 +405,10 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.click("map_fleet_1")
         self.assertFalse(self.app.fleet_selected_ids)
         self.assertFalse(any(b.key.startswith("fleet_select_") and b.enabled for b in self.app.buttons))
+        self.click("fleet_select_2", button=3)
+        self.assertIn("En route to", self.app.dialog["ship_info"].subtitle)
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(self.app.map_order_ids)
 
     def test_unissued_order_is_not_saved_or_replayed_after_navigation_or_end_turn(self):
         self.click("map_fleet_1")

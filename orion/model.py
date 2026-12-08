@@ -1254,7 +1254,7 @@ class GameState:
             planet.disabled_buildings.sort()
         exploration_rules.refresh(self)
 
-    def project_price(self, item_id, owner=PLAYER):
+    def project_price(self, item_id, owner=PLAYER, *, spec=None):
         if item_id == TRADE_GOODS.id:
             return 0
         if item_id == ASCENSION_GATE.id:
@@ -1263,7 +1263,9 @@ class GameState:
         discount = self.bonuses_for(owner).get(key, 0)
         if item_id == "colony_ship":
             discount += self.bonuses_for(owner).get("colony_ship_discount", 0)
-        return max(1, math.ceil(self.project_spec(item_id, owner).resource_cost*(100-discount)/100))
+        if spec is None:
+            spec = self.project_spec(item_id, owner)
+        return max(1, math.ceil(spec.resource_cost*(100-discount)/100))
 
     def travel_turns(self, origin, destination, owner=PLAYER, *, ships=()):
         if hyperlanes.connects(self, origin.id, destination.id, owner):

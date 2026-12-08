@@ -40,6 +40,19 @@ def module_sections(kind, identifier, state):
     if category(identifier) == "core":
         sections.append(("SHARED SPACE", "Shields, damage control, scanners and command equipment compete for internal bays. "
                          "Each bay holds one module. External weapons, engines and armor have their own mounting positions."))
+    sections += [("EFFECTS" if index == 0 else "", effect)
+                 for index, effect in enumerate(module_effects(kind, identifier, module))]
+    if not module.technology:
+        sections.append(("EQUIPMENT RESEARCH", "Basic equipment: no technology required for this module."))
+    elif module.technology in state.completed:
+        sections.append(("EQUIPMENT RESEARCH", f"{TECHNOLOGIES[module.technology].name} is already discovered."))
+    sections += research_sections(kind, (identifier,), state)
+    return sections
+
+
+def module_effects(kind, identifier, module):
+    """Explain a specific fit using the supplied module values."""
+    hull = HULLS[kind]
     effects = []
     if identifier in SUPPORT_HULLS:
         restriction = ("Fits any combat hull. " if identifier == "command_relay" else
@@ -121,13 +134,7 @@ def module_sections(kind, identifier, state):
                            f"capped at +{fleet_support.DRONE_ESCORT_CAP}% from drones and +{fleet_support.ESCORT_CAP}% shared with destroyer arrays.")
         elif role == "bomber":
             effects.append(f"Deals {beam.versus_capitals} times damage to cruisers, carriers, battleships, Titans, planetary bases and guardians.")
-    sections += [("EFFECTS" if index == 0 else "", effect) for index, effect in enumerate(effects or [module.description])]
-    if not module.technology:
-        sections.append(("EQUIPMENT RESEARCH", "Basic equipment: no technology required for this module."))
-    elif module.technology in state.completed:
-        sections.append(("EQUIPMENT RESEARCH", f"{TECHNOLOGIES[module.technology].name} is already discovered."))
-    sections += research_sections(kind, (identifier,), state)
-    return sections
+    return effects or [module.description]
 
 
 def draw_designer_info(app):

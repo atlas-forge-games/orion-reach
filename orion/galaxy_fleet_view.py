@@ -24,6 +24,8 @@ from .designs import HULLS
 from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, RED, RIVAL_COLOR, font, panel, paragraph, shorten, text
 
 FLEET_SHIPS_PER_PAGE = 6
+PICKER_COLUMNS = 4
+PICKER_SHIPS_PER_PAGE = PICKER_COLUMNS*3
 SELECTED_BORDER = (67, 170, 255)
 HULL_BLUE = (100, 203, 255)
 HULL_TRACK = (43, 62, 77)
@@ -434,20 +436,18 @@ def draw_map_fleets(app, map_rect):
 def draw_fleet_tile(app, ship, tile, editable, owner_color):
     surface = app.canvas
     selected = editable and ship.id in app.fleet_selected_ids
-    active = False
-    if editable:
-        button = app.button(f"fleet_select_{ship.id}", "", tile,
-                            lambda: app.toggle_fleet_ship(ship.id), "hotspot")
-        active = app.is_active(button)
+    button = app.button(f"fleet_select_{ship.id}", "", tile,
+                        lambda: app.toggle_fleet_ship(ship.id), "hotspot", enabled=editable)
+    active = editable and app.is_active(button)
     fill = (26, 48, 65) if active else (15, 33, 48) if selected else (12, 23, 32)
     border = SELECTED_BORDER if selected else MUTED if active else LINE
     pg.draw.rect(surface, fill, tile, border_radius=6)
-    pg.draw.rect(surface, border, tile, 3 if selected else 1, border_radius=6)
+    pg.draw.rect(surface, border, tile, 2 if selected else 1, border_radius=6)
     if active and app.keyboard_mode:
         pg.draw.rect(surface, INK, tile.inflate(-10, -10), 1, border_radius=3)
 
-    bar = pg.Rect(tile.x+13, tile.bottom-18, tile.w-26, 7)
-    art = pg.Rect(tile.x+10, tile.y+8, tile.w-20, bar.top-tile.y-16)
+    bar = pg.Rect(tile.x+8, tile.bottom-11, tile.w-16, 5)
+    art = pg.Rect(tile.x+5, tile.y+4, tile.w-10, bar.top-tile.y-8)
     ship_portrait(surface, art, ship.kind, owner_color, design=ship.design)
     pg.draw.rect(surface, HULL_TRACK, bar, border_radius=3)
     hull = min(max(0, ship.hull), ship.max_hull)
@@ -455,19 +455,17 @@ def draw_fleet_tile(app, ship, tile, editable, owner_color):
         filled = bar.copy()
         filled.w = max(1, round(bar.w*hull/ship.max_hull))
         pg.draw.rect(surface, HULL_BLUE, filled, border_radius=3)
-    surface.text_regions.append((tile, f"{ship.name} · Hull {ship.hull}/{ship.max_hull}"))
 
     if ship.habitat:
-        home = pg.Rect(tile.right-32, tile.y+6, 26, 26)
+        home = pg.Rect(tile.right-25, tile.y+3, 22, 22)
         app.button(f"mothership_open_{ship.id}", "", home, lambda: app.open_mothership(ship.id))
         x, y = home.center
         pg.draw.lines(surface, INK, False, [(x-7, y), (x, y-6), (x+7, y)], 2)
         pg.draw.lines(surface, INK, False, [(x-5, y), (x-5, y+6), (x+5, y+6), (x+5, y)], 2)
-        surface.text_regions.append((home, f"Open {ship.habitat.name}"))
 
 
 def draw_fleet_popup(app):
-    """Show six selectable ship portraits per page beside the galaxy chart."""
+    """Draw four ship portraits per row in the galaxy chart's fleet picker."""
     surface, game = app.canvas, app.game
     ships = app.sync_fleet_selection()
     if not ships:
@@ -479,14 +477,14 @@ def draw_fleet_popup(app):
     owner_color = app.empire_color(first.owner)
 
     pane = app.galaxy_layout.inspector
-    columns = 3 if pane.w >= 480 else 2
-    gap, margin, header = 10, 14, 54
-    width = min(pane.w, 2*margin+columns*172+(columns-1)*gap)
+    columns = PICKER_COLUMNS
+    gap, margin, header = 6, 10, 52
+    width = min(pane.w, 2*margin+columns*84+(columns-1)*gap)
     tile_w = (width-2*margin-(columns-1)*gap)//columns
-    rows = (min(len(ships), FLEET_SHIPS_PER_PAGE)+columns-1)//columns
-    pages = (len(ships)+FLEET_SHIPS_PER_PAGE-1)//FLEET_SHIPS_PER_PAGE
+    rows = (min(len(ships), PICKER_SHIPS_PER_PAGE)+columns-1)//columns
+    pages = (len(ships)+PICKER_SHIPS_PER_PAGE-1)//PICKER_SHIPS_PER_PAGE
     pager_h = 40 if pages > 1 else 0
-    tile_h = min(150, tile_w, (pane.h-header-margin-pager_h-(rows-1)*gap)//rows)
+    tile_h = min(tile_w+4, (pane.h-header-margin-pager_h-(rows-1)*gap)//rows)
     grid_h = rows*tile_h+(rows-1)*gap
     rect = pg.Rect(0, pane.y, width, header+grid_h+margin+pager_h)
     rect.centerx = pane.centerx
@@ -501,8 +499,8 @@ def draw_fleet_popup(app):
     pg.draw.line(surface, INK, (x-4, y-4), (x+4, y+4))
     pg.draw.line(surface, INK, (x-4, y+4), (x+4, y-4))
 
-    start = app.manifest_page*FLEET_SHIPS_PER_PAGE
-    for index, ship in enumerate(ships[start:start+FLEET_SHIPS_PER_PAGE]):
+    start = app.manifest_page*PICKER_SHIPS_PER_PAGE
+    for index, ship in enumerate(ships[start:start+PICKER_SHIPS_PER_PAGE]):
         row, column = divmod(index, columns)
         tile = pg.Rect(rect.x+margin+column*(tile_w+gap), rect.y+header+row*(tile_h+gap), tile_w, tile_h)
         draw_fleet_tile(app, ship, tile, editable, owner_color)

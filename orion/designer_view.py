@@ -1,6 +1,5 @@
 """Visual hull-first fitting with shared internal bays and live previews."""
 
-import math
 import pygame as pg
 from . import designer_controls as controls
 from .branding import draw_game_brand
@@ -207,13 +206,13 @@ def draw_option_pages(app, count):
 def draw_statistics(app, current, preview):
     surface = app.canvas
     console_panel(surface, (24, 768, 1392, 47))
-    discount = app.game.bonuses_for().get("ship_discount", 0)
-    cost = lambda d: max(1, math.ceil(d.resource_cost*(100-discount)/100))
+    current_cost = app.game.project_price(current.kind, spec=current)
+    preview_cost = app.game.project_price(preview.kind, spec=preview)
     entries = (("HULL", current.hull, preview.hull, "", True),
                ("SHIELDS", current.shields, preview.shields, "", True),
                ("VOLLEY", current.damage, preview.damage, "", True),
                ("MOVEMENT", current.movement, preview.movement, " cells", True),
-               ("BUILD COST", cost(current), cost(preview), " RES", False),
+               ("BUILD COST", current_cost, preview_cost, " RES", False),
                ("UPKEEP", current.maintenance, preview.maintenance, " CR / turn", False))
     for index, (label, before, after, suffix, higher) in enumerate(entries):
         x = 44+index*232

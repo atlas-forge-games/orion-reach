@@ -66,7 +66,7 @@ from .empires import PLAYER_PALETTES, empire_color, max_rivals
 from . import diplomacy as diplomacy_balance
 from .fleet_views import FLEETS_PER_PAGE, QUEUE_PER_PAGE, draw_fleets, draw_shipyard
 from .fleets import fleet_containing
-from .galaxy_fleet_view import FLEET_SHIPS_PER_PAGE, draw_fleet, draw_fleet_popup, draw_fuel_range, draw_map_fleets, draw_map_guardians, draw_order_panel, guardian_markers, draw_map_pirates, pirate_markers, star_label_rects, ordered_ships
+from .galaxy_fleet_view import FLEET_SHIPS_PER_PAGE, PICKER_SHIPS_PER_PAGE, draw_fleet, draw_fleet_popup, draw_fuel_range, draw_map_fleets, draw_map_guardians, draw_order_panel, guardian_markers, draw_map_pirates, pirate_markers, star_label_rects, ordered_ships
 from .galaxy_system_view import PLANETS_PER_PAGE, draw_system_panel, system_entries, entry_key
 from .motherships import visible_at
 from .galaxy_layout import DEFAULT_LAYOUT, GalaxyLayout
@@ -533,7 +533,7 @@ class App:
 
     def inspector_has_pages(self):
         if self.fleet_popup:
-            return len(self.viewed_fleet())>FLEET_SHIPS_PER_PAGE
+            return len(self.viewed_fleet())>PICKER_SHIPS_PER_PAGE
         if self.sensor_contact_id is not None or self.route_ship_id is not None or self.map_order_ids:
             return False
         known=self.game.known_system(self.game.selected_system)
@@ -591,11 +591,14 @@ class App:
     def viewed_fleet(self):
         return fleet_containing(self.game.visible_ships(),self.fleet_anchor_id)
 
+    def manifest_page_size(self):
+        return PICKER_SHIPS_PER_PAGE if self.fleet_popup else FLEET_SHIPS_PER_PAGE
+
     def sync_fleet_selection(self):
         ships=self.viewed_fleet()
         eligible={s.id for s in ships if s.owner==PLAYER and not s.in_transit}
         self.fleet_selected_ids.intersection_update(eligible)
-        last=max(0,(len(ships)-1)//FLEET_SHIPS_PER_PAGE)
+        last=max(0,(len(ships)-1)//self.manifest_page_size())
         self.manifest_page=min(self.manifest_page,last)
         return ships
 
@@ -646,9 +649,10 @@ class App:
 
     def change_manifest_page(self,delta):
         ships=self.sync_fleet_selection()
-        last=max(0,(len(ships)-1)//FLEET_SHIPS_PER_PAGE)
+        per_page=self.manifest_page_size()
+        last=max(0,(len(ships)-1)//per_page)
         self.manifest_page=min(max(0,self.manifest_page+delta),last)
-        visible=ships[self.manifest_page*FLEET_SHIPS_PER_PAGE:]
+        visible=ships[self.manifest_page*per_page:]
         self.focus=f"fleet_select_{visible[0].id}" if visible and visible[0].owner==PLAYER and not visible[0].in_transit else "fleet_popup_close" if self.fleet_popup else "galaxy_map"
 
     def plot_fleet_course(self):
@@ -2548,9 +2552,13 @@ class App:
             self.mouse=self.logical_pos(event.pos)
             self.pressed=None
             if self.dialog:
-                if "technology" in self.dialog or "designer_info" in self.dialog or "output_breakdown" in self.dialog or "building_info" in self.dialog or "production_info" in self.dialog or "population_info" in self.dialog or "strain_info" in self.dialog or "alignment_info" in self.dialog or 'diplomatic_affairs' in self.dialog:
+                if "ship_info" in self.dialog or "technology" in self.dialog or "designer_info" in self.dialog or "output_breakdown" in self.dialog or "building_info" in self.dialog or "production_info" in self.dialog or "population_info" in self.dialog or "strain_info" in self.dialog or "alignment_info" in self.dialog or 'diplomatic_affairs' in self.dialog:
                     self.cancel_dialog()
             else:
+                if self.on_galaxy_chart() and self.fleet_popup:
+                    from .ship_info import open_at
+                    if open_at(self,self.mouse):
+                        return
                 if self.screen=="production":
                     identifier=self.production_card_at(self.mouse) or next(
                         (item for item,rect in reversed(self.production_info_regions) if rect.collidepoint(self.mouse)),None)
@@ -3287,6 +3295,10 @@ class App:
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
+        if "ship_info" in self.dialog:
+            from .ship_info import draw
+            draw(self)
+            return
         if "accession" in self.dialog:
             from .accession_view import draw
             draw(self)
@@ -3366,7 +3378,7 @@ class App:
             _, height = self.message_size(available[0])
             logical = (available[0], max(available[1], height+32))
             layout = None
-        elif 'strain_info' in self.dialog or 'building_info' in self.dialog:
+        elif 'strain_info' in self.dialog or 'building_info' in self.dialog or 'ship_info' in self.dialog:
             logical = (max(400, available[0]), max(360, available[1]))
             layout = None
         else:
