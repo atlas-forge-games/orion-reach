@@ -11,12 +11,12 @@ from .ui import CYAN, GOLD, INK, LINE, MUTED, RED, panel, shorten, text, wrapped
 
 
 def draw_overview(app, ship):
-    from .planet_view import workforce_panel, construction_panel, empire_stockpile
+    from .planet_view import draw_planet_title, workforce_panel, construction_panel, empire_stockpile
     game, surface, home = app.game, app.canvas, ship.habitat
     system = game.systems[ship.system_id]
     own = ship.owner == PLAYER and not game.is_observer
     color = app.empire_color(ship.owner)
-    text(surface, shorten(home.name, 400 if app.planet_return == 'system' else 560, 28, "title"), (24, 12), 28, INK, "title")
+    draw_planet_title(surface, home.name, 400 if app.planet_return == 'system' else 560)
     if app.planet_return == 'system':
         app.button('planet_return', '← System', (440, 9, 136, 34), app.close_planet)
     empire_stockpile(app, (676, 8, 740, 38))

@@ -3,6 +3,7 @@
 import math
 import pygame as pg
 
+from .branding import draw_game_brand
 from .building_art import draw_building_art
 from .habitat_modules import display_name
 from .buildings import BUILDINGS, mineral_label, workforce_bonuses
@@ -363,6 +364,11 @@ def construction_panel(app, game, system, planet, live):
             text(surface, shorten(reason, 310, 10), (1090, 232), 10, MUTED)
 
 
+def draw_planet_title(surface, title, width):
+    draw_game_brand(surface, (24, 1, min(300, width), 20))
+    text(surface, shorten(title, width, 24, "title"), (24, 21), 24, INK, "title")
+
+
 def draw_planet_overview(app):
     game, surface = app.game, app.canvas
     if app.selected_habitat():
@@ -371,8 +377,8 @@ def draw_planet_overview(app):
     system = game.known_system(game.selected_system)
     planet = system.worlds[game.selected_planet]
     live = game.system_visible(system.id)
-    text(surface, shorten(f"Colony of {planet.name}" if planet.colonized else planet.name, 400 if app.planet_return == 'system' else 780 if game.is_observer else 460, 28, "title"),
-         (24, 12), 28, INK, "title")
+    title = f"Colony of {planet.name}" if planet.colonized else planet.name
+    draw_planet_title(surface, title, 400 if app.planet_return == 'system' else 780 if game.is_observer else 460)
     if app.planet_return == 'system':
         app.button('planet_return', '← System', (440, 9, 136, 34), app.close_planet)
     if game.is_observer:
@@ -526,7 +532,8 @@ def draw_production(app):
     game, surface = app.game, app.canvas
     sid, pid = game.selected_system, game.selected_planet
     planet = game.planet_at(sid, pid)
-    text(surface, shorten(f"{planet.name} · Choose production", 604, 35, "title"), (40, 28), 35, INK, "title")
+    draw_game_brand(surface, (40, 8, 604, 24))
+    text(surface, shorten(f"{planet.name} · Choose production", 604, 30, "title"), (40, 36), 30, INK, "title")
     empire_stockpile(app, (676, 24, 724, 62), include_research=False)
     if app.surface_build_request:
         pg.draw.rect(surface, PANEL, (40, 78, 1360, 28))

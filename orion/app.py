@@ -11,7 +11,7 @@ import pygame as pg
 from .art import Backdrop, SIZE
 from .window_layout import interface_scale, reference_layout, view_profile
 from .audio import Audio
-from .branding import SPLASH_SECONDS, STUDIO_NAME, StudioBrand
+from .branding import SPLASH_SECONDS, STUDIO_NAME, StudioBrand, draw_game_brand
 from . import GAME_TITLE, __version__
 from .title_screen import draw_menu
 from .model import GALAXY_SIZES, PLAYER, RIVAL, RuleError, SaveError, new_game
@@ -40,7 +40,7 @@ from .contact_view import draw_contact
 from .council_view import draw_council
 from . import first_contact
 from .personalities import personality
-from .research_view import draw_research, draw_research_brand, draw_technology_info
+from .research_view import draw_research, draw_technology_info
 from .research import BRANCHES, TECHNOLOGIES, branch_tiers
 from .combat import retreat_destination
 from .combat_view import draw_combat
@@ -2881,15 +2881,9 @@ class App:
         return b
 
     def chrome(self,section="COMMAND",back=None):
-        from .console_theme import header_plate
         plaque=pg.Rect(58,28,318,72)
         panel(self.canvas,plaque)
-        if self.screen=="research":
-            draw_research_brand(self.canvas,plaque,section)
-        else:
-            emblem(self.canvas,77,64,.62)
-            text(self.canvas,GAME_TITLE.upper(),(110,46),18,INK,spacing=1)
-            header_plate(self.canvas,(103,70,262,27),section)
+        draw_game_brand(self.canvas,plaque,section)
         if self.screen in GAME_SCREENS and self.screen not in ("empire","combat","ground","result","council"):
             self.button("open_empire","Empire",(998,31,179,64),self.open_empire,"command",icon="empire",shortcut="I")
         if self.screen in GAME_SCREENS and self.screen not in ("fleets","combat","ground","result","council"):

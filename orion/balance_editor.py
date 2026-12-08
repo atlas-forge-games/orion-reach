@@ -6,6 +6,7 @@ import pygame as pg
 from . import balance
 from . import GAME_TITLE
 from .balance_document import BalanceDocument
+from .branding import draw_game_brand
 from .buildings import mineral_label
 from .display import Canvas, install_draw_adapter
 from .window_layout import interface_scale, reference_layout
@@ -245,8 +246,7 @@ class BalanceEditor:
         self.canvas.text_regions=[]
         self.buttons=[]
         self.drop_slots=[]
-        text(self.canvas,GAME_TITLE.upper(), (24,16),11,CYAN,'mono',1)
-        text(self.canvas,'Balance editor',(24,32),25,INK,'title')
+        draw_game_brand(self.canvas, (17, 4, 336, 58), 'Balance editor')
         self.input_box((570,22,560,32),('name',),self.document.profile['name'])
         text(self.canvas,'UNSAVED CHANGES' if self.document.dirty else 'PROFILE SAVED' if self.document.path.exists() else 'BUILT-IN DEFAULTS', (1416,32),11,GOLD if self.document.dirty else GREEN,'mono',right=True)
         for key,label,x,w,action in (

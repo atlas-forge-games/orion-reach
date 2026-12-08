@@ -1,14 +1,87 @@
-"""Studio branding using the supplied Atlas Forge logo, without altering the asset."""
+"""The game's compass wordmark and the Atlas Forge Games studio artwork."""
 
+from functools import lru_cache
 import pygame as pg
 
+from . import GAME_TITLE
 from .art import SIZE
 from .display import Canvas
-from .ui import ASSETS, GOLD, INK, MUTED, text, text_image
+from .title_screen import artwork
+from .ui import ASSETS, GOLD, INK, MUTED, emblem, font, shorten, text, text_image
 
 STUDIO_NAME = "Atlas Forge Games"
 SPLASH_SECONDS = 2.5
 FADE_SECONDS = .25
+
+
+@lru_cache(maxsize=32)
+def game_crest(size):
+    source = artwork("logo")
+    if source is None:
+        return None
+    # The compass sits above the lettering in the title artwork.
+    region = pg.Rect(435, 9, 650, 568).clip(source.get_rect())
+    if not region:
+        return None
+    target = region.fit(pg.Rect((0, 0), size))
+    return pg.transform.smoothscale(source.subsurface(region), target.size)
+
+
+def _draw_compass(surface, mark):
+    pixels = surface.rect(mark) if isinstance(surface, Canvas) else mark
+    if not pixels:
+        return
+    crest = game_crest(pixels.size)
+    if crest is None:
+        emblem(surface, *mark.center, min(mark.size)/58)
+    else:
+        pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
+
+
+def draw_game_brand(surface, rect, section=None):
+    """Fit the title-screen compass, game name and optional section into a header."""
+    rect = pg.Rect(rect)
+    if getattr(surface, "layout", None):
+        slot = surface.slot(rect)
+        with surface.native_space():
+            return draw_game_brand(surface, slot, section)
+
+    name = GAME_TITLE.upper()
+    lines = [name]
+    minimum_width = font(14, "title").size(name)[0]
+    if section and rect.w >= 240:
+        mark = pg.Rect(rect.x+9, rect.y+5, min(64, rect.w//5), rect.h-10)
+        left, right, middle = mark.right+7, rect.right-9, rect.centery-12
+        caption_x, caption_y = left+1, rect.centery+4
+        size = 23
+    else:
+        band = rect.copy()
+        if section:
+            # Use the full plaque width for the section below the wordmark.
+            band = pg.Rect(rect.x+5, rect.y+3, rect.w-10, rect.h-27)
+            caption_x, caption_y = band.x, band.bottom+2
+            if band.w < minimum_width+20:
+                lines = name.rsplit(" ", 1)
+                minimum_width = max(font(14, "title").size(line)[0] for line in lines)
+        mark_width = max(1, min(band.h, band.w-minimum_width-5))
+        mark = pg.Rect(band.x, band.y, mark_width, band.h)
+        left, right, middle = mark.right+5, band.right, band.centery
+        size = min(23, max(14, band.h//len(lines)-4))
+
+    _draw_compass(surface, mark)
+    room = right-left
+    while size > 14 and any(font(size, "title").size(line)[0] > room for line in lines):
+        size -= 1
+    height = font(size, "title").get_height()
+    top = middle-height*len(lines)//2
+    for line in lines:
+        text(surface, line, (left, top), size, GOLD, "title")
+        top += height
+    if section:
+        caption_width = right-caption_x
+        caption_size = 15 if font(15, "sans_bold").size(section)[0] <= caption_width else 14
+        text(surface, shorten(section, caption_width, caption_size, "sans_bold"), (caption_x, caption_y),
+             caption_size, GOLD, "sans_bold")
 
 
 def centered(surface, value, y, size, color=INK, family="sans", spacing=0):

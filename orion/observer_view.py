@@ -1,8 +1,7 @@
 """Read-only galaxy totals and computer empire reports for spectator campaigns."""
 
 import pygame as pg
-from . import GAME_TITLE
-from .console_theme import header_plate
+from .branding import draw_game_brand
 
 from .empire import summarize_empire
 from .first_contact import known
@@ -109,10 +108,9 @@ def report_rows(app):
 
 def draw_observer(app):
     game, surface = app.game, app.canvas
-    panel(surface, (58, 24, 402, 76))
-    draw_race_portrait(surface, "observer", (64, 28, 58, 58))
-    text(surface, GAME_TITLE.upper(), (140, 35), 20, INK, spacing=1)
-    header_plate(surface, (134, 67, 314, 27), "OBSERVER · READ-ONLY REPORTS")
+    panel(surface, (58, 24, 472, 76))
+    draw_game_brand(surface, (58, 24, 402, 76), "OBSERVER · READ-ONLY REPORTS")
+    draw_race_portrait(surface, "observer", (463, 33, 58, 58))
     text(surface, "EVERY EMPIRE. EVERY DECISION.", (1376, 56), 11, OBSERVER.color, "mono", right=True)
     pg.draw.line(surface, LINE, (64, 107), (1376, 107))
     app.button("open_research", "Research · R", (354, 124, 190, 46), app.open_research, "ghost")

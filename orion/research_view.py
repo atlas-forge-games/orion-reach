@@ -1,10 +1,9 @@
 """Six research fields with three choices per tier; classic campaign support."""
 
-from functools import lru_cache
 import math
 import pygame as pg
 
-from . import GAME_TITLE, hyperlanes, race_victory
+from . import hyperlanes, race_victory
 from .fleet_art import ship_icon
 from .production import HULL_TECHNOLOGIES
 from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, branch_tiers, choices
@@ -12,43 +11,7 @@ from .research_fields import is_modern
 from .buildings import BUILDINGS
 from .building_art import draw_building_art
 from .console_theme import console_frame, header_plate
-from .title_screen import artwork
-from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, emblem, font, panel, paragraph, shorten, text, wrapped_lines
-
-
-@lru_cache(maxsize=12)
-def research_crest(size):
-    source = artwork("logo")
-    if source is None:
-        return None
-    # The compass sits above the lettering in the title artwork.
-    region = pg.Rect(435, 9, 650, 568).clip(source.get_rect())
-    if not region:
-        return None
-    target = region.fit(pg.Rect((0, 0), size))
-    return pg.transform.smoothscale(source.subsurface(region), target.size)
-
-
-def draw_research_brand(surface, rect, section):
-    if surface.layout:
-        slot = surface.slot(rect)
-        with surface.native_space():
-            return draw_research_brand(surface, slot, section)
-    mark = pg.Rect(rect.x+9, rect.y+5, min(64, rect.w//5), rect.h-10)
-    pixels = surface.rect(mark)
-    crest = research_crest(pixels.size)
-    if crest is None:
-        emblem(surface, *mark.center, min(mark.size)/58)
-    else:
-        pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
-    left = mark.right+7
-    room = rect.right-left-9
-    name = GAME_TITLE.upper()
-    size = 23
-    while size > 14 and font(size, "title").size(name)[0] > room:
-        size -= 1
-    text(surface, name, (left, rect.centery-25), size, GOLD, "title")
-    text(surface, shorten(section, room, 15, "sans_bold"), (left+1, rect.centery+4), 15, GOLD, "sans_bold")
+from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, font, panel, paragraph, shorten, text, wrapped_lines
 
 
 def draw_research(app):

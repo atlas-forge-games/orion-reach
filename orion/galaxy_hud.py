@@ -4,6 +4,7 @@ from functools import lru_cache
 
 import pygame as pg
 
+from .branding import draw_game_brand
 from .command_buttons import command_icon
 from .display import Canvas
 from .galaxy_console import DIVIDER, console_panel
@@ -84,9 +85,10 @@ def draw_identity(app, caption):
         if slot.y > r.y:
             pg.draw.line(surface, DIVIDER, (slot.x+6, slot.y-3), (slot.right-6, slot.y-3))
     x = r.x+8
-    text(surface, shorten(game.empire_name, r.w-16, 23, "title"), (x, r.y+1), 23, INK, "title")
-    text(surface, f"Year {game.year} · Turn {game.turn}", (x, r.y+30), 14, CYAN)
-    text(surface, shorten(caption, r.w-16, 14), (x, r.y+50), 14, MUTED)
+    draw_game_brand(surface, (x, r.y, r.w-10, 21))
+    text(surface, shorten(game.empire_name, r.w-16, 16, "title"), (x, r.y+21), 16, INK, "title")
+    text(surface, f"Year {game.year} · Turn {game.turn}", (x, r.y+40), 14, CYAN)
+    text(surface, shorten(caption, r.w-16, 14), (x, r.y+56), 14, MUTED)
 
 
 def draw_galaxy_header(app):

@@ -3,6 +3,7 @@
 import math
 import pygame as pg
 from . import designer_controls as controls
+from .branding import draw_game_brand
 from .designer_controls import draft
 from .designer_art import centered, draw_ship, equipment, hull as draw_hull, mount_frame
 from .designs import HULLS, MODULES, fitted_module, missing_research
@@ -228,8 +229,7 @@ def draw_designer(app):
     spec = HULLS[design.kind]
     simulator = getattr(app, "combat_simulator", False)
     console_panel(surface, (24, 20, 1392, 78))
-    text(surface, "AGE OF THE STARS", (45, 38), 22, GOLD, "title")
-    text(surface, "COMBAT SIMULATOR" if simulator else "SHIPYARD", (47, 72), 11, MUTED, "mono", 1)
+    draw_game_brand(surface, (28, 23, 292, 72), "COMBAT SIMULATOR" if simulator else "SHIPYARD")
     centered(surface, "SHIP DESIGNER", (626, 34), 32, INK, "title")
     centered(surface, f"{spec.name} · {spec.external_mounts} mounts · {spec.internal_bays} internal "
              +("bay" if spec.internal_bays == 1 else "bays"), (626, 77), 12, CYAN)

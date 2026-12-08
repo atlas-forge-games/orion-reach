@@ -10,7 +10,7 @@ os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 import pygame as pg
 from orion.display import Canvas, DisplayView
-from orion import ui
+from orion import GAME_TITLE, ui
 
 
 class TypographyTests(unittest.TestCase):
@@ -44,6 +44,24 @@ class TypographyTests(unittest.TestCase):
                 face = pg.font.Font(str(ui.ASSETS/'fonts'/'DejaVuSans.ttf'), round(14*scale))
                 expected.blit(face.render('Food 16 / 12', True, ui.INK), (round(12*scale), round(16*scale)))
                 self.assertEqual(pg.image.tobytes(canvas, 'RGB'), pg.image.tobytes(expected, 'RGB'))
+
+    def test_game_wordmark_fits_a_narrow_plaque_and_the_smallest_galaxy_card(self):
+        from orion.branding import draw_game_brand
+        canvas = Canvas((400, 100))
+        for width, height, section in ((120, 72, 'PREFERENCES'), (165, 21, None)):
+            with self.subTest(width=width):
+                plaque = pg.Rect(10, 5, width, height)
+                drawn = []
+
+                def record(*args):
+                    box = ui.text(*args)
+                    self.assertTrue(plaque.contains(box), (args[1], box))
+                    if args[5] == 'title':
+                        drawn.append(args[1])
+
+                with patch('orion.branding.text', side_effect=record):
+                    draw_game_brand(canvas, plaque, section)
+                self.assertEqual(' '.join(drawn), GAME_TITLE.upper())
 
     def test_small_controls_keep_visible_labels_inside_their_hit_regions(self):
         canvas = Canvas((320, 160))
@@ -102,8 +120,12 @@ class AllScreenTests(unittest.TestCase):
                     self.app.window = pg.display.set_mode(window)
                     self.app.settings['ui_scale'] = scale
                     economy = (self.app.game.turn, self.app.game.credits, self.app.game.resources, self.app.game.research)
-                    self.app.render()
-                    self.app.present()
+                    with patch('orion.branding.text', wraps=ui.text) as brand:
+                        self.app.render()
+                        self.app.present()
+                    if name not in ('splash', 'menu'):
+                        title = ' '.join(call.args[1] for call in brand.call_args_list if call.args[5] == 'title')
+                        self.assertEqual(title, GAME_TITLE.upper())
                     visited.add(self.app.screen)
                     self.assertEqual(economy, (self.app.game.turn, self.app.game.credits, self.app.game.resources, self.app.game.research))
                     self.assertIsInstance(self.app.canvas, Canvas)

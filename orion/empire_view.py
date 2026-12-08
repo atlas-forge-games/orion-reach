@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import pygame as pg
 
+from .branding import draw_game_brand
 from .habitat_modules import display_name
 from .colony_view import turn_label
 from .empire import FILTERS, colony_rows, summarize_empire
@@ -84,12 +85,18 @@ def draw_empire(app):
     right = layout.width-MARGIN
 
     panel(surface, layout.header)
+    brand = layout.header.copy()
+    brand.w = min(318, max(220, brand.w//3))
+    draw_game_brand(surface, brand, 'EMPIRE OVERVIEW')
+    left = brand.right+14
+    date = f'Year {game.year} · Turn {game.turn}'
     title_size = 24 if layout.compact else 28
-    text(surface, shorten(game.empire_name, layout.width-290, title_size, 'title'),
-         (MARGIN+14, layout.header.y+5), title_size, INK, 'title')
-    text(surface, f'{RACES[game.race_id].name} · Empire overview',
-         (MARGIN+15, layout.header.bottom-20), 12, MUTED)
-    text(surface, f'Year {game.year} · Turn {game.turn}', (right-14, layout.header.y+14), 14, GOLD, right=True)
+    text(surface, shorten(game.empire_name, right-left-14, title_size, 'title'),
+         (left, layout.header.y+4), title_size, INK, 'title')
+    race_width = right-left-26-font(14).size(date)[0]
+    text(surface, shorten(RACES[game.race_id].name, race_width, 14),
+         (left, layout.header.bottom-21), 14, MUTED)
+    text(surface, date, (right-14, layout.header.bottom-21), 14, GOLD, right=True)
 
     panel(surface, layout.summary)
     stats = stats_for(game, s)

@@ -2,6 +2,7 @@
 
 import math
 import pygame as pg
+from .branding import draw_game_brand
 
 from . import first_contact
 from .personalities import PERSONALITIES
@@ -29,6 +30,7 @@ def draw_contact(app):
         y = 158+i*88
         pg.draw.line(surface, tuple(c//5 for c in accent), (48, y), (78, y), 1)
         pg.draw.line(surface, tuple(c//5 for c in accent), (682, y), (712, y), 1)
+    draw_game_brand(surface, (66, 14, 310, 28))
     text(surface, "DIPLOMATIC TRANSMISSION", (68, 55), 12, accent, "mono", 3)
     text(surface, "First contact" if not app.contact_replay else "Transmission archive", (66, 79), 32, INK, "title")
     text(surface, f"TURN {state.contact_turn:03}", (1374, 85), 13, MUTED, "mono", right=True)
