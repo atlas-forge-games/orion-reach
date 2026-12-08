@@ -10,7 +10,7 @@ import pygame as pg
 from .building_art import draw_building_art
 from .buildings import BUILDINGS
 from .console_theme import console_frame
-from . import colony_layout
+from . import colony_layout, road_art
 from .economy import building_status
 from .model import PLAYER, RIVAL
 from .planet_surface_art import surface_background
@@ -33,8 +33,12 @@ class SceneBuilding:
 
 
 def is_headquarters(game, system_id, planet):
-    if not planet.colonized or not game.system_visible(system_id):
+    if not planet.colonized:
         return False
+    if not game.system_visible(system_id):
+        survey = game.exploration.survey(system_id)
+        return bool(survey and 0 <= planet.id < len(survey.worlds)
+                    and "headquarters" in survey.worlds[planet.id].get("surface_layout", {}))
     home = game.headquarters(planet.owner)
     return bool(home and (system_id, planet.id) == (home[0].id, home[1].id))
 
@@ -171,11 +175,12 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         text(surface, summary, (rect.right-18, rect.y+11), 11, INK, "mono", right=True)
     items = scene_buildings(game, system.id, planet)
     sites = colony_layout.layout([item.key for item in items], planet.surface_layout)
+    if planet.colonized and not planet.is_gas_giant and not planet.habitat:
+        completed = tuple((item.asset_id, tuple(sites[item.key])) for item in items if item.completed)
+        road_art.draw_roads(surface, rect, planet.biome, seed, completed)
+    sx, sy = rect.w/colony_layout.WIDTH, rect.h/colony_layout.HEIGHT
     for item in sorted(items, key=lambda item: sites[item.key][1]):
-        cx, bottom, width, height = sites[item.key]
-        sx, sy = rect.w/colony_layout.WIDTH, rect.h/colony_layout.HEIGHT
-        target = pg.Rect(rect.x+round((cx-width//2)*sx), rect.y+round((bottom-height)*sy),
-                         round(width*sx), round(height*sy))
+        target = pg.Rect(colony_layout.sprite_box(rect, sites[item.key]))
         hx, hy, hw, hh = colony_layout.footprint(sites[item.key])
         # Round shared edges identically at every scene size.
         left, top = round(hx*sx), round(hy*sy)

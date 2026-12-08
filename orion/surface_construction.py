@@ -135,10 +135,7 @@ def draw_preview(app, rect):
     site, error = preview(app)
     color = RED if error else GOLD
     if site:
-        x, bottom, width, height = site
-        sx, sy = rect[2]/colony_layout.WIDTH, rect[3]/colony_layout.HEIGHT
-        target = pg.Rect(rect[0]+round((x-width//2)*sx), rect[1]+round((bottom-height)*sy),
-                         round(width*sx), round(height*sy))
+        target = pg.Rect(colony_layout.sprite_box(rect, site))
         draw_building_art(app.canvas, app.surface_build_preview['identifier'], target, alpha=150)
         pg.draw.rect(app.canvas, color, target, 1, border_radius=3)
     panel(app.canvas, (rect[0]+14, rect[1]+45, rect[2]-28, 36), (10, 23, 30), color)

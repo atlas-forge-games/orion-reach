@@ -39,6 +39,15 @@ PLACEMENTS.update({identifier: PLACEMENTS[facility_family(identifier)] for ident
 from .advanced_buildings import ART_FAMILIES
 PLACEMENTS.update({identifier: PLACEMENTS[family] for identifier, family in ART_FAMILIES.items()})
 
+# Room for a western research and farming lane and an eastern freight lane.
+# These are first choices for new sites. Saved and player-chosen sites take priority.
+DISTRICT_SITES = {
+    "research_lab": (400, 205, 132, 108),
+    "hydroponic_farm": (220, 312, 178, 108),
+    "factory": (799, 245, 180, 118),
+    "mine": (1235, 245, 150, 128),
+}
+
 
 def preferred(identifier):
     identifier = asset_id(identifier)
@@ -57,6 +66,14 @@ def preferred(identifier):
 def footprint(site):
     x, bottom, width, height = site
     return x-width//2-12, bottom-height, width+24, height+38
+
+
+def sprite_box(rect, site):
+    """Project a saved site into the overview or its construction preview."""
+    x, y, w, h = rect
+    cx, bottom, width, height = site
+    return (x+round((cx-width//2)*w/WIDTH), y+round((bottom-height)*h/HEIGHT),
+            round(width*w/WIDTH), round(height*h/HEIGHT))
 
 
 def overlap(a, b):
@@ -81,8 +98,8 @@ def available(site, occupied):
     return inside(site) and not any(overlap(site, other) for other in occupied)
 
 
-def automatic_site(identifier, occupied):
-    preferred_site = preferred(identifier)
+def automatic_site(identifier, occupied, first_choice=None):
+    preferred_site = first_choice or preferred(identifier)
     if available(preferred_site, occupied):
         return preferred_site
     cx, bottom, width, height = preferred_site
@@ -184,7 +201,8 @@ def reserve(game, system_id, planet, identifier, point=None):
     """Prepare a site before queuing an order, leaving failures fully atomic."""
     existing = layout(identifiers(game, system_id, planet), planet.surface_layout)
     if point is None:
-        site = automatic_site(identifier, tuple(existing.values()))
+        family = ART_FAMILIES.get(identifier, facility_family(identifier))
+        site = automatic_site(identifier, tuple(existing.values()), DISTRICT_SITES.get(family))
     else:
         if (not isinstance(point, (list, tuple)) or len(point) != 2
                 or any(type(n) not in (int, float) or not math.isfinite(n) for n in point)
@@ -198,8 +216,8 @@ def reserve(game, system_id, planet, identifier, point=None):
     return {**existing, key: list(site)}
 
 
-def validate(record, version):
-    saved = record.get('surface_layout', {}) if version >= 58 else {}
+def _validated_sites(record, version):
+    saved = record.get('surface_layout', {})
     def valid_key(key):
         if not isinstance(key, str):
             return False
@@ -219,5 +237,16 @@ def validate(record, version):
     sites = list(saved.values())
     if any(overlap(a, b) for i, a in enumerate(sites) for b in sites[i+1:]):
         raise ValueError("Overlapping colony building sites")
-    record['surface_layout'] = {key: list(site) for key, site in saved.items()}
+    return {key: list(site) for key, site in saved.items()}
+
+
+def validate(record, version):
+    try:
+        record['surface_layout'] = _validated_sites(record, version)
+    except ValueError:
+        if version >= 58:
+            raise
+        # In older formats sites were optional. Valid anchors above survive a
+        # migration, and missing or unusable ones get the original placement.
+        record['surface_layout'] = {}
 
