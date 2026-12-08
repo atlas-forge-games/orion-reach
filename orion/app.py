@@ -136,6 +136,7 @@ class App:
         self.mouse=(-1,-1)
         self.pressed=None
         self.time=0.0
+        self.colony_traffic_start=0.0
         self.splash_started=0.0
         self.dialog=None
         self.contact_owner=None
@@ -262,6 +263,8 @@ class App:
                 self.idle_colony_review=None
                 self.colony_visit=None
         if screen in colony_screens:
+            if self.colony_visit != location:
+                self.colony_traffic_start=self.time
             self.colony_visit=location
         if screen not in ("galaxy","pause","settings"):
             self.route_ship_id=None

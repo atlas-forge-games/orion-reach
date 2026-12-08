@@ -147,8 +147,9 @@ def street_layer(biome, seed, buildings, entrances, pixel_size):
 
 
 def draw_roads(surface, rect, biome, seed, buildings):
+    """Draw the streets and return their sprite-aligned entrances for local traffic."""
     if len(buildings) < 2:
-        return
+        return ()
     native = surface.rect(rect) if hasattr(surface, "rect") else pg.Rect(rect)
     entrances = []
     for identifier, site in buildings:
@@ -164,3 +165,4 @@ def draw_roads(surface, rect, biome, seed, buildings):
     # The streets occupy the same plane as the hit regions. Aspect-fitting a
     # transparent overlay like a sprite would move their junctions on resize.
     pg.Surface.blit(surface, image, (native.x+x, native.y+y))
+    return tuple(entrances)

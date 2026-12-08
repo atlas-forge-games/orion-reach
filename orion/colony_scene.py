@@ -10,8 +10,8 @@ import pygame as pg
 from .building_art import draw_building_art
 from .buildings import BUILDINGS
 from .console_theme import console_frame
-from . import colony_layout, road_art
-from .economy import building_status
+from . import colony_layout, colony_life_art, road_art
+from .economy import building_status, energy_report
 from .model import PLAYER, RIVAL
 from .planet_surface_art import surface_background
 from .production import SHIP_TYPES
@@ -175,12 +175,36 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         text(surface, summary, (rect.right-18, rect.y+11), 11, INK, "mono", right=True)
     items = scene_buildings(game, system.id, planet)
     sites = colony_layout.layout([item.key for item in items], planet.surface_layout)
+    live = game.system_visible(system.id)
+    status = {}
+    operating = set(range(len(planet.buildings))).difference(planet.disabled_buildings)
+    if live and planet.buildings:
+        bonuses = game.bonuses_for(planet.owner)
+        operating = set(energy_report(planet, bonuses).active)
+        status = {i: building_status(planet, i, bonuses) for i in range(len(planet.buildings))}
+    props = []
     if planet.colonized and not planet.is_gas_giant and not planet.habitat:
         completed = tuple((item.asset_id, tuple(sites[item.key])) for item in items if item.completed)
-        road_art.draw_roads(surface, rect, planet.biome, seed, completed)
+        reserved = tuple((item.asset_id, tuple(sites[item.key])) for item in items if not item.completed)
+        entrances = road_art.draw_roads(surface, rect, planet.biome, seed, completed)
+        active = tuple(item.slot is None or item.slot in operating for item in items if item.completed)
+        animated = live and app.settings["animated_background"]
+        seconds = max(0., app.time-app.colony_traffic_start) if animated else 0.
+        props = colony_life_art.prepare(surface, rect, planet.biome, seed, completed, reserved,
+                                        planet.population, entrances, active, seconds)
+    placements = [(item, pg.Rect(colony_layout.sprite_box(rect, sites[item.key])))
+                  for item in sorted(items, key=lambda it: sites[it.key][1])]
+    # Interleave the vehicles with the foundations they pass. Labels and
+    # existing click regions are applied afterwards, above the entire scene.
+    for item, target in placements:
+        while props and props[-1][0] <= sites[item.key][1]:
+            _, sprite, placed = props.pop()
+            pg.Surface.blit(surface, sprite, placed)
+        draw_building_art(surface, item.asset_id, target, alpha=255 if item.completed else 115)
+    for _, sprite, placed in reversed(props):
+        pg.Surface.blit(surface, sprite, placed)
     sx, sy = rect.w/colony_layout.WIDTH, rect.h/colony_layout.HEIGHT
-    for item in sorted(items, key=lambda item: sites[item.key][1]):
-        target = pg.Rect(colony_layout.sprite_box(rect, sites[item.key]))
+    for item, target in placements:
         hx, hy, hw, hh = colony_layout.footprint(sites[item.key])
         # Round shared edges identically at every scene size.
         left, top = round(hx*sx), round(hy*sy)
@@ -194,11 +218,8 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         else:
             action = lambda slot=item.slot: app.inspect_surface_building(slot)
             caption = f"{item.queued} queued" if item.queued else "Click to inspect"
-        live = game.system_visible(system.id)
-        if item.completed and item.slot is not None and live:
-            status = building_status(planet, item.slot, game.bonuses_for(planet.owner))
-            if status != "OPERATIONAL":
-                caption = status
+        if item.slot in status and status[item.slot] != "OPERATIONAL":
+            caption = status[item.slot]
         if not live:
             caption = "Last observed"
         button = app.button("surface_"+item.key, "", hit, action, "hotspot", enabled=live)
