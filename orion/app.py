@@ -25,7 +25,7 @@ from .encounter_view import draw_encounters
 from .hyperlane_art import draw_network
 from . import hyperlanes
 from .frame_cache import frame_queries
-from .planet_view import draw_planet_overview, draw_production, production_ship_detail, worker_row_rect, worker_selection_count
+from .planet_view import draw_planet_overview, draw_production, production_ship_detail, worker_area_right, worker_row_rect, worker_selection_count
 from .colony_view import draw_colony, turn_label
 from .empire import FILTERS, SORT_KEYS, colony_rows
 from .empire_scroll import ColonyScroll, row_key, handle_input as handle_empire_input
@@ -2146,7 +2146,7 @@ class App:
         elif self.worker_source is None:
             if getattr(planet,role)>0:
                 self.worker_source=role
-                x=self.mouse[0] if not self.keyboard_mode and worker_row_rect(role).collidepoint(self.mouse) else None
+                x=None if self.keyboard_mode else self.mouse[0]
                 self.worker_count=worker_selection_count(getattr(planet,role),x)
         else:
             try:
@@ -2580,7 +2580,11 @@ class App:
                         self.show_building_info(building.key)
                         return
                     from .production_breakdown import ROLES, KINDS
-                    kind=next((value for role,value in ROLES.items() if worker_row_rect(role).collidepoint(self.mouse)),None)
+                    if self.game.selected_planet is None or not (self.selected_habitat() or self.game.system_visible(self.game.selected_system)):
+                        return
+                    planet=self.game.planet_at(self.game.selected_system,self.game.selected_planet)
+                    row_right=worker_area_right(planet)
+                    kind=next((value for role,value in ROLES.items() if worker_row_rect(role,row_right).collidepoint(self.mouse)),None)
                     if kind is None:
                         kind=next((value for i,value in enumerate(KINDS) if pg.Rect(302+i*124,86,120,57).collidepoint(self.mouse)),None)
                     if kind:

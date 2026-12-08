@@ -177,7 +177,9 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         target = pg.Rect(rect.x+round((cx-width//2)*sx), rect.y+round((bottom-height)*sy),
                          round(width*sx), round(height*sy))
         hx, hy, hw, hh = colony_layout.footprint(sites[item.key])
-        hit = pg.Rect(rect.x+round(hx*sx), rect.y+round(hy*sy), round(hw*sx), round(hh*sy))
+        # Round shared edges identically at every scene size.
+        left, top = round(hx*sx), round(hy*sy)
+        hit = pg.Rect(rect.x+left, rect.y+top, round((hx+hw)*sx)-left, round((hy+hh)*sy)-top)
         if item.asset_id == "headquarters":
             action = app.open_empire if planet.owner == PLAYER else app.open_rival
             caption = "Empire overview" if planet.owner == PLAYER else "Rival report"

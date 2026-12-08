@@ -285,22 +285,23 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
         self.app.game = new_game(seed=2408, with_ai=False)
         self.app.open_planet(2)
 
-    def click(self, key):
+    def click(self, key, *, x=None):
         self.app.render()
         self.app.present()
         button = next(b for b in self.app.buttons if b.key == key)
         self.assertTrue(button.enabled, key)
-        x, y = button.rect.center
-        pos = self.app.window_pos((x, y))
+        pos = self.app.window_pos((button.rect.centerx if x is None else x, button.rect.centery))
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()
 
     def test_worker_clicks_change_production_save_and_do_not_create_or_lose_workers(self):
-        self.click("worker_workers")
+        from orion.planet_view import worker_icon_layout
+        earth = self.app.game.planet_at(0, 2)
+        first, step = worker_icon_layout(earth.workers)
+        self.click("worker_workers", x=first+(earth.workers-1)*step)
         self.assertEqual(self.app.worker_source, "workers")
         self.click("worker_scientists")
-        earth = self.app.game.planet_at(0, 2)
         self.assertEqual((earth.farmers, earth.workers, earth.scientists), (2, 5, 1))
         self.assertEqual(self.app.game.planet_yields(earth), (5, 8, 2))
         self.assertIsNone(self.app.worker_source)
@@ -334,7 +335,8 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
         self.assertEqual(self.app.screen, "colony")
         self.click("tab_overview")
         bottom = [b.key for b in self.app.buttons if b.rect.top >= 820]
-        self.assertEqual(bottom, ["galaxy_map", "end_turn"])
+        self.assertEqual(bottom, ["planet_strain", "planet_leader", "planet_populations",
+                                  "planet_specialists", "galaxy_map", "end_turn"])
         self.click("planet_world_3")
         self.assertEqual(self.app.game.selected_planet, 3)
         self.click("planet_return")

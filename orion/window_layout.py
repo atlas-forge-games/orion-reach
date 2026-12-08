@@ -31,12 +31,8 @@ def view_profile(app):
             return 'research_classic'
     if screen == 'rival' and game.is_observer:
         return 'rival_observer'
-    if screen == 'planet' and game.selected_planet is not None:
-        if app.selected_habitat():
-            return 'planet_habitat'
-        planet = game.planet_at(game.selected_system, game.selected_planet)
-        if planet.colonized and (planet.owner == 'player' or game.is_observer) and game.system_visible(game.selected_system):
-            return 'planet_colony'
+    if screen == 'planet' and game.selected_planet is not None and app.selected_habitat():
+        return 'planet_habitat'
     return screen
 
 
@@ -154,7 +150,6 @@ COMPACT_ROWS = {
     'objectives_standard': (HEADER, (179, ()), (282, (990,)), (713, (499, 945)),
                             (810, ()), FOOTER),
     'planet': ((50, (660,)), (306, (278, 1068)), (810, ()), FOOTER),
-    'planet_colony': ((50, (660,)), (306, (278, 1068)), (702, ()), (810, (946,)), FOOTER),
     'planet_habitat': ((50, (660,)), (306, (278, 1068)), (840, (750,)), FOOTER),
     'combat': ((110, ()), (749, (1050,)), (810, ()), FOOTER),
     'designer': ((104, (320, 976)), (762, (275, 974)),

@@ -99,11 +99,11 @@ class GroupTransferInterfaceTests(unittest.TestCase):
     def test_last_icon_selects_one_and_left_of_first_selects_the_whole_role(self):
         self.click_at(567, 224)  # Last of seven.
         self.assertEqual(self.app.worker_count, 1)
-        self.click_at(960, 255)  # Mining receives the selected amount.
+        self.click_at(350, 255)  # Mining receives the selected amount.
         self.assertEqual((self.planet.scientists, self.planet.miners), (6, 2))
         self.click_at(452, 224)  # Left of the first remaining scientist.
         self.assertEqual(self.app.worker_count, 6)
-        self.click_at(960, 193)
+        self.click_at(350, 193)
         self.assertEqual((self.planet.scientists, self.planet.workers), (0, 8))
         self.assertEqual(sum(getattr(self.planet, r) for r in WORKER_ROLES), 12)
 
@@ -156,7 +156,7 @@ class GroupTransferInterfaceTests(unittest.TestCase):
         self.assertEqual((p.farmers, p.scientists, p.slaves), (7, 95, 100))
         self.click_at(468, 224)  # +N prefix includes the hidden workers and visible tail.
         self.assertEqual(self.app.worker_count, 95)
-        self.click_at(960, 193)
+        self.click_at(350, 193)
         self.assertEqual((p.workers, p.scientists, p.workforce), (101, 0, 108))
         loaded, _ = self.app.storage.load(self.app.storage.saves_dir/"autosave.json")
         self.assertEqual(loaded, self.app.game)

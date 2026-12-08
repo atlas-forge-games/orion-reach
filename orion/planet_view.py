@@ -9,8 +9,8 @@ from .habitat_modules import display_name
 from .buildings import BUILDINGS, mineral_label, workforce_bonuses
 from .colony_icons import ICON_COLORS, draw_icon
 from .colony_scene import draw_colony_scene
+from . import colony_status
 from .colony_view import building_effect, turn_label
-from .ground_combat import forces, training_limit, training_rate
 from .fleet_art import ship_icon
 from .model import PLAYER, RIVAL
 from .planet_art import draw_planet
@@ -31,14 +31,27 @@ SURFACE_RECT = (24, 314, 1392, 492)
 CATALOG_PAGE_SIZE = 10
 
 
-def worker_row_rect(role):
-    return pg.Rect(302, 160+WORKER_ROLES.index(role)*31, 742, 29)
+def worker_row_rect(role, right=1044):
+    return pg.Rect(302, 160+WORKER_ROLES.index(role)*31, right-302, 29)
 
 
 def worker_icon_layout(count):
     # Show the rightmost workers: even large captive populations have an exact
     # clickable tail. The preceding hidden group gets its own +N indicator.
     return (507, 15) if count > MAX_WORKER_ICONS else (465, 17)
+
+
+def worker_area_right(planet):
+    if not planet.colonized or planet.habitat:
+        return 1044
+    # Keep every visible worker and the hidden-group indicator selectable.
+    right = 680
+    for role in WORKER_ROLES:
+        count = getattr(planet, role)
+        first, step = worker_icon_layout(count)
+        last = first+(min(count, MAX_WORKER_ICONS)-1)*step
+        right = max(right, last+14)
+    return right
 
 
 def worker_selection_count(count, x=None):
@@ -144,8 +157,10 @@ def workforce_panel(app, game, planet, live):
     app.button("population_info", "", POPULATION_RECT, app.show_population_info, "hotspot")
     population_heading(surface, POPULATION_RECT, "NATIVE POP." if planet.slaves else "POPULATION",
                        population_summary(planet, food))
-    needs_food = game.bonuses_for(planet.owner or PLAYER).get("food_use_percent", 0) > -100
-    upkeep = game.planet_maintenance(planet)
+    benefits = game.bonuses_for(planet.owner) if live else {}
+    diet = game.bonuses_for(PLAYER) if live and not planet.owner else benefits
+    needs_food = diet.get("food_use_percent", 0) > -100
+    upkeep = game.planet_maintenance(planet) if live else 0
     outputs = [("credits", "NET CREDITS", f"{credits:+}" if live else "—",
                 f"{credits+upkeep} gross · {upkeep} upkeep" if live else "last survey", RED if live and credits < 0 else ICON_COLORS["credits"]),
                ("food", "FOOD / USED", f"{food.produced} / {food.consumed}" if live else "—",
@@ -188,13 +203,18 @@ def workforce_panel(app, game, planet, live):
         text(surface, shorten(label, label_box.w, 14, "mono"), label_box.topleft, 14, MUTED, "mono")
         text(surface, shorten(value, 80, 18), (x+32, value_y), 18, color)
         text(surface, shorten(caption, 108, 14), (x+7, caption_y), 14, MUTED)
-    benefits = game.bonuses_for(planet.owner) if live else {}
-    staff = workforce_bonuses(planet, benefits)
-    details = {"farmers": f"{farmer_output(planet, benefits):g} base food each" if needs_food else "food not required",
-               "workers": f"{research_balance.WORKER_INDUSTRY+staff.industry:g} base IND each", "scientists": f"{research_balance.SCIENTIST_RESEARCH+staff.research:g} base RP each",
-               "miners": f"{economy.miner_output(planet, benefits):g} base RES each"}
+    colony = planet.colonized and not planet.habitat
+    row_right = worker_area_right(planet)
+    if colony:
+        colony_status.draw_summary(surface, (row_right+6, 158, 1038-row_right, 120), planet, benefits, live)
+    else:
+        staff = workforce_bonuses(planet, benefits)
+        details = {"farmers": f"{farmer_output(planet, benefits):g} base food each" if needs_food else "food not required",
+                   "workers": f"{research_balance.WORKER_INDUSTRY+staff.industry:g} base IND each",
+                   "scientists": f"{research_balance.SCIENTIST_RESEARCH+staff.research:g} base RP each",
+                   "miners": f"{economy.miner_output(planet, benefits):g} base RES each"}
     for role in WORKER_ROLES:
-        rect = worker_row_rect(role)
+        rect = worker_row_rect(role, row_right)
         y = rect.y
         count = getattr(planet, role)
         color = ROLE_COLORS[role]
@@ -229,7 +249,8 @@ def workforce_panel(app, game, planet, live):
                 panel(surface, (454, y+1, 44, 27), tuple(c//4 for c in color), color)
             label = f"{selected_hidden}/{hidden}" if 0 < selected_hidden < hidden else f"+{hidden}"
             text(surface, label, (459, detail_y), 14, INK if selected_hidden else color)
-        text(surface, details[role] if live else "last observed", (1032, detail_y), 14, MUTED, right=True)
+        if not colony:
+            text(surface, details[role] if live else "last observed", (1032, detail_y), 14, MUTED, right=True)
     if not live:
         caption = f"Stored survey · {planet.workforce} B inhabitants last observed. Current production is unknown."
     elif not planet.colonized:
@@ -374,27 +395,10 @@ def draw_planet_overview(app):
     system_panel(app, game, system, planet, live)
     workforce_panel(app, game, planet, live)
     construction_panel(app, game, system, planet, live)
-    show_administration = live and planet.colonized and (planet.owner == PLAYER or game.is_observer)
-    scene_rect = (24, 314, 1392, 384) if show_administration else SURFACE_RECT
-    draw_colony_scene(app, scene_rect, game, system, planet, framed=False)
+    draw_colony_scene(app, SURFACE_RECT, game, system, planet, framed=False)
     if planet.is_gas_giant:
         from .gas_giant_view import draw_stations
         draw_stations(app, game, system, planet, live)
-    if show_administration:
-        strain = game.strain_report(planet)
-        app.button("planet_strain", f"Strain {strain.total:.1f}%", (40, 706, 210, 50), app.show_strain_info)
-    if planet.owner == PLAYER and live:
-        from . import specialists
-        leader = next((p for p in specialists.employed(game) if p.spec.role == "leader"
-                       and (p.system_id, p.planet_id) == (system.id, planet.id)), None)
-        panel(surface, (954, 706, 444, 50), (10, 23, 30))
-        caption = f"Leader: {leader.spec.name} · Level {leader.level}" if leader else "Leader: none assigned"
-        if leader:
-            from .specialist_art import draw_portrait
-            draw_portrait(surface, leader.spec, (960, 711, 40, 40))
-        text(surface, shorten(caption, 374 if leader else 420, 13), (1012 if leader else 966, 726), 13, CYAN if leader else MUTED)
-        count = len(specialists.visitors(game))
-        app.button("planet_specialists", f"Specialists · {count} visitors", (1170, 766, 228, 39), app.open_specialists)
     # Planet facts sit over the landscape, leaving the city as the principal view.
     facts = f"{planet.biome} · {planet.size} · {planet.gravity} gravity · {mineral_label(planet.richness)} minerals"
     from .environments import growth_factor
@@ -426,26 +430,14 @@ def draw_planet_overview(app):
         recovery = defenses.recovery_rates(game, planet) if live else None
         text(surface, f"Peaceful recovery: +{recovery[0]} shield, +{recovery[1]} base hull/turn" if live else "Defense status at last survey", (784, 348), 11, MUTED)
     if planet.colonized:
-        defence = forces(planet, game.bonuses_for(planet.owner) if live else {})
-        caption = (f"{len(planet.buildings)} buildings · {len(planet.building_projects)} reserved / {planet.building_capacity} slots"
-                   f"    GROUND: {defence.garrison} garrison + {defence.militia} militia · +{defence.defence_bonus}% firepower")
-        if not live:
-            caption += " · Last observed"
-        elif limit := training_limit(planet, game.bonuses_for(planet.owner) if live else {}):
-            rate = training_rate(planet, game.bonuses_for(planet.owner) if live else {})
-            caption += f" · Barracks +{rate:g}/turn, limit {limit}"
-        text(surface, shorten(caption, 780, 12), (24, 832), 12, CYAN)
+        colony_status.draw_footer(app, system, planet, live)
     elif planet.is_gas_giant:
         text(surface, shorten(f"Atmospheric world · No population or building slots · Orbit {planet.orbit_au:.2f} AU", 789, 12, "sans"), (24, 832), 12, MUTED)
     else:
         suitability = 'Growth varies by species' if game.is_observer else f'Your species: {factor}% growth efficiency'
         text(surface, shorten(f"{planet.building_capacity} building slots · {suitability} · {planet.orbit_au:.2f} AU", 789, 12, "sans"), (24, 832), 12, MUTED)
-    if planet.colonized:
-        from .accession_view import open_panel
-        app.button("planet_populations", "Populations", (954, 766, 204, 39),
-                   lambda: open_panel(app, system.id, planet.id))
     from .surface_construction import draw_preview
-    draw_preview(app, scene_rect)
+    draw_preview(app, SURFACE_RECT)
 
 
 def production_ship_detail(game, item_id, spec):
