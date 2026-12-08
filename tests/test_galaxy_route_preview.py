@@ -87,7 +87,7 @@ class RoutePreviewTests(unittest.TestCase):
         self.assertTrue(all(not s.has_course for s in self.app.game.ships))
         self.hover(None)
         self.assertEqual(self.routes(), [])
-        self.click("fleet_select_none")
+        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=pg.KMOD_CTRL))
         self.hover(1)
         self.assertEqual(self.routes(), [])
 

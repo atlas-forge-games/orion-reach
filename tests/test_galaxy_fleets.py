@@ -137,9 +137,69 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()
 
-    def key(self, key):
-        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+    def key(self, key, mod=0):
+        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=key, mod=mod))
         self.app.render()
+
+    def test_portrait_grid_shows_hull_separately_from_selection(self):
+        from orion.galaxy_fleet_view import HULL_BLUE, HULL_TRACK, SELECTED_BORDER
+        app = self.app
+        app.window = pg.display.set_mode((1440, 900))
+        damaged = app.game.ship_at(1)
+        damaged.hull = damaged.max_hull//2
+        self.click("map_fleet_1")
+        controls = {b.key: b.rect for b in app.buttons}
+        first, second, third = (controls[f"fleet_select_{i}"] for i in (1, 2, 3))
+        self.assertEqual(first.top, second.top)
+        self.assertEqual(first.left, third.left)
+        self.assertLess(first.right, second.left)
+        self.assertLess(first.bottom, third.top)
+        self.assertFalse({"fleet_page_next", "fleet_page_previous", "fleet_select_all", "fleet_select_none"} & controls.keys())
+        self.assertIn((first, f"{damaged.name} · Hull {damaged.hull}/{damaged.max_hull}"), app.canvas.text_regions)
+        border = (first.left+1, first.centery)
+        left = (first.left+first.w//4, first.bottom-15)
+        right = (first.right-first.w//4, first.bottom-15)
+        self.assertEqual(app.canvas.get_at(border)[:3], SELECTED_BORDER)
+        self.assertEqual(app.canvas.get_at(left)[:3], HULL_BLUE)
+        self.assertEqual(app.canvas.get_at(right)[:3], HULL_TRACK)
+        self.click("fleet_select_1")
+        self.assertNotEqual(app.canvas.get_at(border)[:3], SELECTED_BORDER)
+        self.assertEqual(app.canvas.get_at(left)[:3], HULL_BLUE)
+        damaged.hull = 0
+        app.render()
+        self.assertEqual(app.canvas.get_at(left)[:3], HULL_TRACK)
+        damaged.hull = damaged.max_hull
+        app.render()
+        self.assertEqual(app.canvas.get_at(right)[:3], HULL_BLUE)
+
+    def test_portraits_reflow_and_the_page_controls_stay_in_place(self):
+        app = self.app
+        app.game.ships = [Ship(i, "scout", 0) for i in range(1, 9)]
+        app.game.next_ship_id = 9
+        app.open_map_fleet(1)
+        for size, scale, columns in (((1440, 900), 100, 2), ((1280, 800), 175, 3), ((720, 1000), 175, 3)):
+            with self.subTest(window=size, scale=scale):
+                app.window = pg.display.set_mode(size)
+                app.settings['ui_scale'] = scale
+                app.change_manifest_page(-1)
+                app.render()
+                app.present()
+                tiles = [b.rect for b in app.buttons if b.key.startswith("fleet_select_")]
+                self.assertEqual(len(tiles), 6)
+                self.assertEqual(len({r.x for r in tiles}), columns)
+                self.assertEqual(len({r.y for r in tiles}), 6//columns)
+                self.assertTrue(all(app.fleet_popup_rect.contains(r) for r in tiles))
+                self.assertTrue(app.galaxy_layout.inspector.contains(app.fleet_popup_rect))
+                next_page = next(b.rect for b in app.buttons if b.key == "fleet_page_next")
+                app.display_view.ensure_visible(next_page)
+                app.present()
+                self.click("fleet_page_next")
+                self.assertEqual(app.manifest_page, 1)
+                self.assertEqual([b.key for b in app.buttons if b.key.startswith("fleet_select_")],
+                                 ["fleet_select_7", "fleet_select_8"])
+                last = next(b for b in app.buttons if b.key == "fleet_page_next")
+                self.assertFalse(last.enabled)
+                self.assertEqual(last.rect, next_page)
 
     def test_click_fleet_select_subset_and_send_with_one_destination_click(self):
         self.click("map_fleet_1")
@@ -197,7 +257,7 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.app.game.ships = [Ship(i, "frigate", 0) for i in range(1, 15)]
         self.app.game.next_ship_id = 15
         self.click("map_fleet_1")
-        self.click("fleet_select_none")
+        self.key(pg.K_d, pg.KMOD_CTRL)
         self.assertFalse(self.app.map_order_ids)
         self.click("star_1")
         self.assertEqual(self.app.screen, "galaxy")
@@ -214,7 +274,7 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.key(pg.K_RETURN)
         self.assertEqual([s.id for s in self.app.game.ships if s.departure_pending], [2, 7, 14])
         self.click("map_fleet_1")
-        self.click("fleet_select_all")
+        self.key(pg.K_a, pg.KMOD_CTRL)
         self.assertEqual(len(self.app.fleet_selected_ids), 11)
 
     def test_rival_and_transit_fleets_are_inspection_only(self):
@@ -313,7 +373,7 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
 
     def test_closing_or_switching_popups_keeps_orders_and_reload_allows_cancellation(self):
         self.click("map_fleet_1")
-        self.click("fleet_select_none")
+        self.key(pg.K_d, pg.KMOD_CTRL)
         self.click("fleet_select_1")
         self.click("star_1")
         self.click("map_fleet_2")

@@ -2625,9 +2625,9 @@ class App:
         if event.type==pg.MOUSEWHEEL and self.screen=="fleet" and not self.dialog and event.y:
             self.change_manifest_page(-1 if event.y>0 else 1)
         if (event.type==pg.MOUSEWHEEL and self.on_galaxy_chart() and self.fleet_popup and not self.dialog and event.y
-                and self.galaxy_layout.inspector and self.galaxy_layout.inspector.collidepoint(self.mouse)):
+                and self.fleet_popup_rect and self.fleet_popup_rect.collidepoint(self.mouse)):
             self.change_manifest_page(-1 if event.y>0 else 1)
-        elif (event.type==pg.MOUSEWHEEL and self.on_galaxy_chart() and not self.dialog and event.y
+        elif (event.type==pg.MOUSEWHEEL and self.on_galaxy_chart() and not self.fleet_popup and not self.dialog and event.y
               and not self.map_order_ids and self.sensor_contact_id is None and self.route_ship_id is None and self.galaxy_layout.inspector
               and self.galaxy_layout.inspector.collidepoint(self.mouse)):
             self.change_galaxy_planet_page(-1 if event.y>0 else 1)
@@ -2783,7 +2783,11 @@ class App:
                 elif event.key in (pg.K_PAGEUP,pg.K_PAGEDOWN):
                     self.pan_combat(-3 if event.key==pg.K_PAGEUP else 3)
         elif self.screen in GAME_SCREENS and not self.dialog:
-            if event.key==pg.K_F5:
+            if (self.screen=="galaxy" and self.fleet_popup and event.mod & (pg.KMOD_CTRL|pg.KMOD_META)
+                    and event.key in (pg.K_a,pg.K_d)):
+                if self.game.strategy_error(PLAYER) is None:
+                    self.select_fleet_ships(event.key==pg.K_a)
+            elif event.key==pg.K_F5:
                 self.save_game()
             elif event.key==pg.K_e:
                 if not getattr(event,"repeat",False):

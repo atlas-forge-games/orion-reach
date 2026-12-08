@@ -6,12 +6,12 @@ from math import floor, hypot
 import pygame as pg
 
 from .colony_view import turn_label
-from .fleet_art import ship_icon
+from .fleet_art import ship_icon, ship_portrait
 from .monster_art import draw_guardian_symbol
 from .fleets import group_fleets
 from .model import PLAYER, RIVAL
 from .galaxy_labels import label_size, system_label
-from .galaxy_console import console_panel, console_row, header_plate
+from .galaxy_console import console_panel, header_plate
 from .galaxy_style import clean_map, map_style
 from .galaxy_star_art import star_hit_radius, star_zoom_scale
 from .galaxy_fleet_icons import ICON_BOX, draw_map_ship, flight_heading, visible_course
@@ -24,6 +24,9 @@ from .designs import HULLS
 from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, RED, RIVAL_COLOR, font, panel, paragraph, shorten, text
 
 FLEET_SHIPS_PER_PAGE = 6
+SELECTED_BORDER = (67, 170, 255)
+HULL_BLUE = (100, 203, 255)
+HULL_TRACK = (43, 62, 77)
 DOCK_OFFSET = (22, 22)
 DOCK_SPACING = 30
 DOCK_COLUMNS = 3
@@ -428,112 +431,90 @@ def draw_map_fleets(app, map_rect):
     surface.set_clip(clip)
 
 
+def draw_fleet_tile(app, ship, tile, editable, owner_color):
+    surface = app.canvas
+    selected = editable and ship.id in app.fleet_selected_ids
+    active = False
+    if editable:
+        button = app.button(f"fleet_select_{ship.id}", "", tile,
+                            lambda: app.toggle_fleet_ship(ship.id), "hotspot")
+        active = app.is_active(button)
+    fill = (26, 48, 65) if active else (15, 33, 48) if selected else (12, 23, 32)
+    border = SELECTED_BORDER if selected else MUTED if active else LINE
+    pg.draw.rect(surface, fill, tile, border_radius=6)
+    pg.draw.rect(surface, border, tile, 3 if selected else 1, border_radius=6)
+    if active and app.keyboard_mode:
+        pg.draw.rect(surface, INK, tile.inflate(-10, -10), 1, border_radius=3)
+
+    bar = pg.Rect(tile.x+13, tile.bottom-18, tile.w-26, 7)
+    art = pg.Rect(tile.x+10, tile.y+8, tile.w-20, bar.top-tile.y-16)
+    ship_portrait(surface, art, ship.kind, owner_color, design=ship.design)
+    pg.draw.rect(surface, HULL_TRACK, bar, border_radius=3)
+    hull = min(max(0, ship.hull), ship.max_hull)
+    if hull > 0:
+        filled = bar.copy()
+        filled.w = max(1, round(bar.w*hull/ship.max_hull))
+        pg.draw.rect(surface, HULL_BLUE, filled, border_radius=3)
+    surface.text_regions.append((tile, f"{ship.name} · Hull {ship.hull}/{ship.max_hull}"))
+
+    if ship.habitat:
+        home = pg.Rect(tile.right-32, tile.y+6, 26, 26)
+        app.button(f"mothership_open_{ship.id}", "", home, lambda: app.open_mothership(ship.id))
+        x, y = home.center
+        pg.draw.lines(surface, INK, False, [(x-7, y), (x, y-6), (x+7, y)], 2)
+        pg.draw.lines(surface, INK, False, [(x-5, y), (x-5, y+6), (x+5, y+6), (x+5, y)], 2)
+        surface.text_regions.append((home, f"Open {ship.habitat.name}"))
+
+
 def draw_fleet_popup(app):
-    """A compact ship selector beside the map; stars remain directly clickable."""
+    """Show six selectable ship portraits per page beside the galaxy chart."""
     surface, game = app.canvas, app.game
     ships = app.sync_fleet_selection()
     if not ships:
         app.close_fleet_popup()
         return
     first = ships[0]
-    own = first.owner == PLAYER
-    editable = own and not first.in_transit and game.strategy_error() is None
+    editable = first.owner == PLAYER and not first.in_transit and game.strategy_error(PLAYER) is None
     app.map_order_ids = tuple(sorted(app.fleet_selected_ids)) if editable else ()
-    start = app.manifest_page*FLEET_SHIPS_PER_PAGE
-    visible = ships[start:start+FLEET_SHIPS_PER_PAGE]
+    owner_color = app.empire_color(first.owner)
+
     pane = app.galaxy_layout.inspector
-    x, y, width = pane.x, pane.y, pane.w
-    bottom = y+120+len(visible)*48
-    rect = pane
+    columns = 3 if pane.w >= 480 else 2
+    gap, margin, header = 10, 14, 54
+    width = min(pane.w, 2*margin+columns*172+(columns-1)*gap)
+    tile_w = (width-2*margin-(columns-1)*gap)//columns
+    rows = (min(len(ships), FLEET_SHIPS_PER_PAGE)+columns-1)//columns
+    pages = (len(ships)+FLEET_SHIPS_PER_PAGE-1)//FLEET_SHIPS_PER_PAGE
+    pager_h = 40 if pages > 1 else 0
+    tile_h = min(150, tile_w, (pane.h-header-margin-pager_h-(rows-1)*gap)//rows)
+    grid_h = rows*tile_h+(rows-1)*gap
+    rect = pg.Rect(0, pane.y, width, header+grid_h+margin+pager_h)
+    rect.centerx = pane.centerx
     app.fleet_popup_rect = rect
-    console_panel(surface, rect, accent=app.empire_color(first.owner))
     app.button("fleet_popup_panel", "", rect, lambda: None, "hotspot")
-    origin = game.systems[first.system_id]
-    title = "Fleet in transit" if first.in_transit else f"Fleet at {game.system_name(origin.id)}"
-    header_plate(surface, (x+5, y+8, width-61, 36), title, color=INK, size=20)
-    close = pg.Rect(pane.right-47, y+13, 31, 31)
+    console_panel(surface, rect, accent=owner_color)
+    title = "Fleet in transit" if first.in_transit else f"Fleet at {game.system_name(first.system_id)}"
+    header_plate(surface, (rect.x+5, rect.y+8, width-61, 36), title, color=INK, size=20)
+    close = pg.Rect(rect.right-43, rect.y+11, 31, 31)
     app.button("fleet_popup_close", "", close, app.close_fleet_popup)
-    cx, cy = close.center
-    pg.draw.line(surface, INK, (cx-4, cy-4), (cx+4, cy+4), 1)
-    pg.draw.line(surface, INK, (cx-4, cy+4), (cx+4, cy-4), 1)
-    status = (f"To {game.system_name(first.destination)} · {turn_label(first.turns_remaining)} remaining"
-              if first.in_transit else f"Departure queued · {turn_label(first.turns_remaining)} to {game.system_name(first.destination)}" if first.departure_pending else
-              "Select ships, then click a destination" if own else "Computer fleet · inspection only" if game.is_observer else "Rival fleet · inspection only")
-    text(surface, shorten(status, width-36, 14), (x+18, y+51), 12, GOLD if first.departure_pending else MUTED)
-    if editable:
-        app.button("fleet_select_all", "All", (x+18, y+78, 85, 29), app.select_fleet_ships)
-        app.button("fleet_select_none", "Clear", (x+114, y+78, 95, 29), lambda: app.select_fleet_ships(False))
-    else:
-        text(surface, shorten(game.empire_name_for(first.owner), 288, 13), (x+18, y+85), 13, app.empire_color(first.owner))
-    for index, ship in enumerate(visible):
-        top = y+120+index*48
-        selected = ship.id in app.fleet_selected_ids
-        row = pg.Rect(x+16, top, width-32, 42)
-        console_row(surface, row, selected=selected, owner=CYAN if selected else None)
-        if editable:
-            box = pg.Rect(x+26, top+13, 15, 15)
-            pg.draw.rect(surface, CYAN if selected else FAINT, box, 1)
-            if selected:
-                pg.draw.lines(surface, CYAN, False, [(x+29, top+20), (x+32, top+24), (x+38, top+16)], 2)
-        ship_icon(surface, (x+63, top+20), .37, app.empire_color(first.owner), kind=ship.kind, design=ship.design)
-        text(surface, shorten(ship.name, width-106, 14, "sans_bold"), (x+88, top+4), 14, INK, "sans_bold")
-        detail = f"{ship.habitat.population}/50 B · {ship.hull} hull" if ship.habitat else f"{ship.hull}/{ship.max_hull} hull"
-        text(surface, detail, (x+89, top+24), 10, MUTED)
-        if editable:
-            app.button(f"fleet_select_{ship.id}", "", row, lambda sid=ship.id: app.toggle_fleet_ship(sid), "hotspot")
-        if ship.habitat:
-            app.button(f"mothership_open_{ship.id}", "Home", (pane.right-89, top+18, 65, 23), lambda sid=ship.id: app.open_mothership(sid))
-    pages = max(1, (len(ships)+FLEET_SHIPS_PER_PAGE-1)//FLEET_SHIPS_PER_PAGE)
-    text(surface, f"PAGE {app.manifest_page+1}/{pages}", (x+18, bottom+12), 10, FAINT, "mono")
-    app.button("fleet_page_previous", "←", (x+203, bottom+4, 47, 27), lambda: app.change_manifest_page(-1), enabled=app.manifest_page>0)
-    app.button("fleet_page_next", "→", (x+262, bottom+4, 47, 27), lambda: app.change_manifest_page(1), enabled=app.manifest_page<pages-1)
-    selected = [s for s in ships if s.id in app.fleet_selected_ids]
-    selection = f"{len(selected)} / {len(ships)} selected" if editable else f"{len(ships)} ships · Read only"
-    if editable and selected:
-        selection += f" · {fleet_cruise_speed(game, selected):g} ly/turn"
-    text(surface, shorten(selection, width-36, 14), (x+18, bottom+43), 12, app.empire_color(first.owner))
-    danger = False
-    if editable:
-        target = game.systems[app.fleet_route_target()]
-        keeping = first.departure_pending and target.id == first.destination
-        outside = not game.can_reach(target.id, ships=selected)
-        lane = first.hyperlane if keeping else hyperlanes.connects(game, origin.id, target.id)
-        blocked = target.id != origin.id and not keeping and outside
-        duration = first.turns_remaining if keeping else game.travel_turns(origin, target, ships=selected)
-        destination = (f"To {game.system_name(target.id)} · {turn_label(duration)}"
-                       if target.id != origin.id else f"At {game.system_name(origin.id)}")
-        text(surface, shorten(destination, width-36, 14), (x+18, bottom+66), 13, RED if blocked else INK)
-        distance = game.supply_distance(target.id)
-        fuel = ("Saved course kept · outside current range" if keeping and outside else
-                f"{'Out of range' if blocked else 'Fuel range'} · {distance:.1f} / {game.fuel_range(ships=selected)} ly from supply")
-        route, radius, slow = ((first.route_bonus, first.approach_range, first.approach_slow) if keeping else
-                               navigation.route_modifiers(game, origin, target, PLAYER))
-        if not lane and not blocked and not outside and (route or slow):
-            fuel = f"Route speed +{route}%"+(f" · Final {radius:g} ly: −{slow:g}%" if slow else " · In fuel range")
-        if lane:
-            fuel = "Hyperlane · 1 turn · No fuel limit"
-        text(surface, shorten(fuel, width-36, 14), (x+18, bottom+90), 11, RED if blocked else CYAN)
-        hint = ("Establish an outpost or research fuel tanks." if blocked else
-                f"Click {game.system_name(origin.id)} to cancel before End Turn." if first.departure_pending
-                else "Select at least one ship to give orders." if not app.fleet_selected_ids
-                else "Planets unknown until arrival." if not game.system_explored(target.id)
-                else "Click a star to set the selected ships' course.")
-        danger = not blocked and monsters.known_status(game, target.id) == "alive"
-        if danger:
-            hint = f"Danger: {monsters.at(game, target.id).spec.name} · combat on arrival"
-        if black_holes.risk(game, target.id):
-            danger, hint = True, "FATAL APPROACH · All selected ships will be lost"
-        elif black_holes.at(game, target.id) and not keeping and not danger:
-            hint = "Black-hole expedition · Guardian combat possible"
-    else:
-        if own and first.hyperlane:
-            text(surface, "Forgotten hyperlane · 1-turn passage", (x+18, bottom+90), 11, CYAN)
-        elif own and (first.route_bonus or first.approach_slow):
-            details = f"Route +{first.route_bonus}% · Approach −{first.approach_slow:g}%"
-            text(surface, details, (x+18, bottom+90), 11, CYAN)
-        text(surface, "Orders are locked during flight." if own else "Only your empire's ships accept orders.", (x+18, bottom+66), 12, MUTED)
-        hint = "Escape or × closes this popup."
-    paragraph(surface, hint, (x+18, bottom+112), width-36, 14, RED if danger else GOLD if first.departure_pending else MUTED, 19)
+    x, y = close.center
+    pg.draw.line(surface, INK, (x-4, y-4), (x+4, y+4))
+    pg.draw.line(surface, INK, (x-4, y+4), (x+4, y-4))
+
+    start = app.manifest_page*FLEET_SHIPS_PER_PAGE
+    for index, ship in enumerate(ships[start:start+FLEET_SHIPS_PER_PAGE]):
+        row, column = divmod(index, columns)
+        tile = pg.Rect(rect.x+margin+column*(tile_w+gap), rect.y+header+row*(tile_h+gap), tile_w, tile_h)
+        draw_fleet_tile(app, ship, tile, editable, owner_color)
+
+    if pages > 1:
+        y = rect.y+header+grid_h+10
+        app.button("fleet_page_previous", "←", (rect.centerx-83, y, 44, 30),
+                   lambda: app.change_manifest_page(-1), enabled=app.manifest_page > 0)
+        app.button("fleet_page_next", "→", (rect.centerx+39, y, 44, 30),
+                   lambda: app.change_manifest_page(1), enabled=app.manifest_page+1 < pages)
+        label = f"{app.manifest_page+1}/{pages}"
+        text(surface, label, (rect.centerx-font(14).size(label)[0]//2, y+6), 14, MUTED)
 
 
 def draw_fleet(app):

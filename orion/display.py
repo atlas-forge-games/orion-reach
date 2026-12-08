@@ -359,7 +359,7 @@ class DisplayView:
             if not app.dialog and app.on_galaxy_chart():
                 if app.map_rect.collidepoint(app.mouse):
                     return False
-                pane = app.galaxy_layout.inspector
+                pane = app.fleet_popup_rect if app.fleet_popup else app.galaxy_layout.inspector
                 # Within a paged list the wheel changes page; the gutter and
                 # Shift+wheel can always scroll the rest of a tall layout.
                 compact = not (pane and pane.collidepoint(app.mouse) and app.inspector_has_pages())

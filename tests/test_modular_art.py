@@ -16,7 +16,7 @@ from orion import balance, modular_art
 from orion.app import App
 from orion.combat_view import tactical_sprite
 from orion.designs import HULLS, ShipDesign, standard_design
-from orion.fleet_art import load_ship_art, ship_icon, ship_sprite
+from orion.fleet_art import load_ship_art, ship_portrait, ship_sprite
 from orion.model import GameState, Ship, new_game
 from orion.ship_fitting import build_design
 from scenarios import research_to
@@ -107,7 +107,7 @@ class ModularArtworkTests(unittest.TestCase):
             app.game.next_ship_id = 3
             app.go("galaxy")
             app.open_map_fleet(1)
-            with patch("orion.galaxy_fleet_view.ship_icon", wraps=ship_icon) as draw:
+            with patch("orion.galaxy_fleet_view.ship_portrait", wraps=ship_portrait) as draw:
                 app.render()
                 self.assertTrue(any(call.kwargs.get("design") == original for call in draw.call_args_list))
                 self.assertFalse(any(call.kwargs.get("design") == revised for call in draw.call_args_list))

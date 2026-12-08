@@ -46,6 +46,19 @@ def _ship_sprite(kind, height, facing, placements, limits):
     return pg.transform.rotate(sprite, -90*facing) if facing else sprite
 
 
+def ship_portrait(surface, rect, kind, color=CYAN, *, design=None):
+    """Fit the built ship's artwork into a portrait at the display resolution."""
+    rect = pg.Rect(rect)
+    image = load_ship_art(kind, design)
+    if image is None:
+        ship_icon(surface, rect.center, min(rect.size)/76, color, kind=kind, design=design)
+        return
+    target = surface.rect(rect) if hasattr(surface, "logical_rect") else rect
+    bounds = image.get_rect().fit(target)
+    sprite = ship_sprite(kind, max(1, bounds.h), design=design)
+    pg.Surface.blit(surface, sprite, sprite.get_rect(center=target.center))
+
+
 def ship_icon(surface, center, scale=1.0, color=CYAN, kind="colony_ship", facing=0, design=None):
     if kind == "mothership":
         from .mothership_art import draw

@@ -16,6 +16,7 @@ from orion import ai, black_holes, combat, council, exploration, monsters, news,
 from orion.model import GameState, RuleError, SaveError, Ship, new_game
 from orion.research import ResearchState, TECHNOLOGIES, choices
 from orion.storage import Storage
+from scenarios import research_to
 
 
 def campaign(**kwargs):
@@ -322,7 +323,7 @@ class BlackHoleInterfaceTests(unittest.TestCase):
 
     def test_fatal_confirmation_cancel_accept_and_pending_cancel(self):
         app, game = self.app, self.app.game
-        research(game, 6)
+        research_to(game, "gravitic_mapping")
         site = game.black_holes.sites[0]
         near(game, site)
         self.click("map_fleet_1")
