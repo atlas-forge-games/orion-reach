@@ -67,6 +67,19 @@ class GroupTransferInterfaceTests(unittest.TestCase):
         self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
         self.app.render()
 
+    def test_selected_figures_stay_distinct_from_their_job_colors(self):
+        from orion.planet_view import ROLE_COLORS, draw_icon
+        from orion.ui import INK
+        self.click_at(491, 224)
+        with patch("orion.planet_view.draw_icon", wraps=draw_icon) as draw:
+            self.app.render()
+        symbols = [c.args[1] for c in draw.call_args_list if c.args[1] != "worker"]
+        self.assertEqual(symbols, ["credits", "resources", "research", "population",
+                                   "credits", "food", "industry", "research", "resources", "energy"])
+        workers = [c.kwargs["tint"] for c in draw.call_args_list if c.args[1] == "worker"]
+        self.assertEqual(workers, [ROLE_COLORS["farmers"]] * 2 + [ROLE_COLORS["workers"]] * 2
+                         + [ROLE_COLORS["scientists"]] * 2 + [INK] * 5 + [ROLE_COLORS["miners"]])
+
     def test_gap_before_third_scientist_selects_five_then_moves_and_autosaves_once(self):
         before = self.app.game.to_dict()
         with patch.object(self.app, "save_game", wraps=self.app.save_game) as save:
@@ -132,10 +145,11 @@ class GroupTransferInterfaceTests(unittest.TestCase):
 
     def test_large_captive_workforce_keeps_last_five_and_whole_group_selectable(self):
         self.app.game = campaign(race_id="varkesh")
-        p = self.app.game.planet_at(0, 2)
+        system, p = self.app.game.headquarters()
+        self.app.game.selected_system = system.id
         p.slaves = 100
-        self.app.game.set_workforce(0, 2, 2, 100, 0)
-        self.app.open_planet(2)
+        self.app.game.set_workforce(system.id, p.id, 2, 100, 0)
+        self.app.open_planet(p.id)
         self.click_at(784, 224)  # Gap before the last five of the 24 visible icons.
         self.assertEqual(self.app.worker_count, 5)
         self.click_at(320, 162)

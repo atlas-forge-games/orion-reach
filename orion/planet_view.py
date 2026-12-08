@@ -7,6 +7,7 @@ from .branding import draw_game_brand
 from .building_art import draw_building_art
 from .habitat_modules import display_name
 from .buildings import BUILDINGS, mineral_label, workforce_bonuses
+from .colony_icons import ICON_COLORS, draw_icon
 from .colony_scene import draw_colony_scene
 from .colony_view import building_effect, turn_label
 from .ground_combat import forces, training_limit, training_rate
@@ -22,9 +23,8 @@ from . import raiding, defenses, economy
 from . import research as research_balance
 from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, RED, RIVAL_COLOR, font, panel, paragraph, shorten, text
 
-GREEN = (154, 200, 133)
-SCIENCE = (165, 172, 232)
-ROLE_COLORS = {"farmers": GREEN, "workers": GOLD, "scientists": SCIENCE, "miners": (204, 163, 122)}
+ROLE_COLORS = {"farmers": ICON_COLORS["food"], "workers": ICON_COLORS["industry"],
+               "scientists": ICON_COLORS["research"], "miners": ICON_COLORS["resources"]}
 ROLE_LABELS = {"farmers": "FARMING", "workers": "INDUSTRY", "scientists": "RESEARCH", "miners": "MINING"}
 MAX_WORKER_ICONS = 24
 SURFACE_RECT = (24, 314, 1392, 492)
@@ -55,64 +55,27 @@ def worker_selection_count(count, x=None):
     return visible-index
 
 
-def resource_icon(surface, kind, center, color, scale=1):
-    x, y = center
-    def pts(points):
-        return [(round(x+a*scale), round(y+b*scale)) for a, b in points]
-    line = max(1, round(2*scale))
-    if kind == "credits":
-        for dy in (7, 2, -3):
-            pg.draw.ellipse(surface, color, (x-11*scale, y+(dy-5)*scale, 22*scale, 10*scale), line)
-        pg.draw.line(surface, color, pts([(0, -7)])[0], pts([(0, 0)])[0], line)
-    elif kind == "food":
-        pg.draw.line(surface, color, pts([(0, 12)])[0], pts([(0, -12)])[0], line)
-        for dy in (-6, 1, 8):
-            for sign in (-1, 1):
-                pg.draw.polygon(surface, color, pts([(0, dy+2), (sign*8, dy-5), (sign*9, dy+1), (0, dy+5)]))
-    elif kind == "industry":
-        pg.draw.line(surface, color, pts([(-7, 11)])[0], pts([(6, -5)])[0], max(2, round(5*scale)))
-        pg.draw.polygon(surface, color, pts([(-3, -10), (3, -15), (15, -5), (9, 1)]))
-    elif kind == "resources":
-        pg.draw.polygon(surface, color, pts([(-12, 6), (-8, -8), (1, -13), (12, -4), (10, 10), (-2, 13)]), line)
-        for a, b in (((-8,-8),(2,2)), ((12,-4),(2,2)), ((-2,13),(2,2))):
-            pg.draw.line(surface, color, pts([a])[0], pts([b])[0], line)
-    elif kind == "energy":
-        pg.draw.polygon(surface, color, pts([(2,-14), (-10,3), (-1,3), (-4,15), (11,-4), (3,-4)]))
-    else:
-        outline = pts([(-5, -13), (5, -13), (5, -3), (12, 10), (10, 13), (-10, 13), (-12, 10), (-5, -3)])
-        pg.draw.polygon(surface, color, outline, line)
-        pg.draw.line(surface, color, pts([(-7, 5)])[0], pts([(7, 5)])[0], line)
-
-
-def worker_icon(surface, x, y, color):
-    pg.draw.circle(surface, color, (x, y+4), 3)
-    pg.draw.line(surface, color, (x, y+8), (x, y+15), 4)
-    pg.draw.line(surface, color, (x-5, y+10), (x+5, y+10), 2)
-    pg.draw.line(surface, color, (x, y+15), (x-4, y+22), 2)
-    pg.draw.line(surface, color, (x, y+15), (x+4, y+22), 2)
-
-
 def empire_stockpile(app, rect, *, include_research=True):
     """Keep the player's shared reserves distinct from this colony's yields."""
     game, surface = app.game, app.canvas
     rect = pg.Rect(rect)
     panel(surface, rect)
     income, research = game.empire_rates
-    items = (("credits", "Credits", game.credits, income, GOLD),
-             ("resources", "Resources", game.resources, game.resource_rate(), ROLE_COLORS["miners"]),
-             ("research", "Research", game.research, research, SCIENCE))
+    items = (("credits", "Credits", game.credits, income),
+             ("resources", "Resources", game.resources, game.resource_rate()),
+             ("research", "Research", game.research, research))
     if not include_research:
         items = items[:2]
     large = rect.h >= 54
     width = (rect.w-16)//len(items)
-    for index, (kind, label, amount, rate, color) in enumerate(items):
+    for index, (kind, label, amount, rate) in enumerate(items):
         x = rect.x+8+index*width
         if index:
             pg.draw.line(surface, LINE, (x, rect.y+6), (x, rect.bottom-6))
-        resource_icon(surface, kind, (x+(19 if large else 15), rect.centery), color, .7 if large else .45)
+        draw_icon(surface, kind, (x+(19 if large else 15), rect.centery), 28 if large else 21)
         inset, value_size, rate_size = (42, 18, 12) if large else (30, 12, 9)
         text(surface, shorten(f"{label} {amount:,}", width-inset-8, value_size),
-             (x+inset, rect.y+(8 if large else 3)), value_size, RED if amount < 0 else color)
+             (x+inset, rect.y+(8 if large else 3)), value_size, RED if amount < 0 else ICON_COLORS[kind])
         text(surface, shorten(f"{rate:+,} / turn"+(" net" if kind != "research" else ""), width-inset-8, rate_size),
              (x+inset, rect.y+(35 if large else 22)), rate_size, RED if rate < 0 else MUTED)
 
@@ -153,6 +116,21 @@ def system_panel(app, game, system, planet, live):
         text(app.canvas, basic, (255, label_y+1), 14, color, right=True)
 
 
+def population_heading(surface, rect, label, value):
+    if getattr(surface, "layout", None):
+        bounds = surface.slot(rect)
+        with surface.native_space():
+            return population_heading(surface, bounds, label, value)
+    rect = pg.Rect(rect)
+    draw_icon(surface, "population", (rect.x+13, rect.centery), 25)
+    label_x = rect.x+31
+    text(surface, label, (label_x, rect.centery-font(14, "mono").get_height()//2), 14, GOLD, "mono")
+    x = label_x+font(14, "mono").size(label)[0]+14
+    width = max(1, rect.right-x-4)
+    size = 19 if font(19).size(value)[0] <= width else 16
+    text(surface, shorten(value, width, size), (x, rect.centery-font(size).get_height()//2), size, INK)
+
+
 def workforce_panel(app, game, planet, live):
     surface = app.canvas
     owned = live and planet.owner == PLAYER
@@ -164,17 +142,17 @@ def workforce_panel(app, game, planet, live):
     industry, credits, research = game.planet_yields(planet) if live else (None, None, None)
     food = game.population_report(planet) if live else None
     app.button("population_info", "", POPULATION_RECT, app.show_population_info, "hotspot")
-    text(surface, "NATIVE POP." if planet.slaves else "POPULATION", (308, 67), 10, GOLD, "mono")
-    text(surface, population_summary(planet, food), (408, 60), 19, INK)
+    population_heading(surface, POPULATION_RECT, "NATIVE POP." if planet.slaves else "POPULATION",
+                       population_summary(planet, food))
     needs_food = game.bonuses_for(planet.owner or PLAYER).get("food_use_percent", 0) > -100
     upkeep = game.planet_maintenance(planet)
     outputs = [("credits", "NET CREDITS", f"{credits:+}" if live else "—",
-                f"{credits+upkeep} gross · {upkeep} upkeep" if live else "last survey", RED if live and credits < 0 else GOLD),
+                f"{credits+upkeep} gross · {upkeep} upkeep" if live else "last survey", RED if live and credits < 0 else ICON_COLORS["credits"]),
                ("food", "FOOD / USED", f"{food.produced} / {food.consumed}" if live else "—",
-                (f"{food.balance:+} surplus" if needs_food else "not required") if live else "last survey", RED if live and food.balance < 0 else GREEN),
+                (f"{food.balance:+} surplus" if needs_food else "not required") if live else "last survey", RED if live and food.balance < 0 else ICON_COLORS["food"]),
                ("industry", "INDUSTRY", str(industry) if live else "—",
-                f"{food.assembly_industry} to assembly" if food and food.assembly_industry else "Trade Goods" if planet.trade_goods else "construction", CYAN),
-               ("research", "RESEARCH", f"+{research}" if live else "—", "research points", SCIENCE)]
+                f"{food.assembly_industry} to assembly" if food and food.assembly_industry else "Trade Goods" if planet.trade_goods else "construction", ICON_COLORS["industry"]),
+               ("research", "RESEARCH", f"+{research}" if live else "—", "research points", ICON_COLORS["research"])]
     energy = game.planet_energy(planet) if live else None
     energy_detail = "last survey"
     if energy is not None:
@@ -191,9 +169,9 @@ def workforce_panel(app, game, planet, live):
         else:
             energy_detail = f"{energy.balance:+} surplus"
     outputs += [("resources", "RESOURCES", f"{game.planet_resources(planet):+}" if live else "—",
-                 f"{game.resources:,} stored" if owned else "mined / turn", ROLE_COLORS["miners"]),
+                 f"{game.resources:,} stored" if owned else "mined / turn", ICON_COLORS["resources"]),
                 ("energy", "ENERGY", (f"∞ / {energy.demand}" if energy.unlimited else f"{energy.generated}/{energy.demand}") if live else "—",
-                 energy_detail, RED if live and energy.balance < 0 else GOLD)]
+                 energy_detail, RED if live and energy.balance < 0 else ICON_COLORS["energy"])]
     for index, (kind, label, value, caption, color) in enumerate(outputs):
         x = 302+index*124
         panel(surface, (x, 86, 120, 61), (15, 28, 37))
@@ -202,8 +180,12 @@ def workforce_panel(app, game, planet, live):
         label_y = 88
         value_y = label_y+font(14, "mono").get_height()+1
         caption_y = value_y+font(18).get_height()+1
-        resource_icon(surface, kind, (x+14, value_y+font(18).get_height()//2), color, .6)
-        text(surface, label, (x+7, label_y), 14, MUTED, "mono")
+        draw_icon(surface, kind, (x+16, value_y+font(18).get_height()//2), 22)
+        label_box = pg.Rect(x+7, label_y, 106, 18)
+        label_width = surface.slot(label_box).w if getattr(surface, "layout", None) else label_box.w
+        if font(14, "mono").size(label)[0] > label_width:
+            label = {"credits": "NET CR", "food": "FOOD"}.get(kind, label)
+        text(surface, shorten(label, label_box.w, 14, "mono"), label_box.topleft, 14, MUTED, "mono")
         text(surface, shorten(value, 80, 18), (x+32, value_y), 18, color)
         text(surface, shorten(caption, 108, 14), (x+7, caption_y), 14, MUTED)
     benefits = game.bonuses_for(planet.owner) if live else {}
@@ -238,7 +220,8 @@ def workforce_panel(app, game, planet, live):
             right = first+(visible-1)*step+8
             panel(surface, (left, y+1, right-left, 27), tuple(c//4 for c in color), color)
         for i in range(visible):
-            worker_icon(surface, first+i*step, rect.centery-12, INK if i >= visible-selected_visible else color)
+            tint = INK if i >= visible-selected_visible else color
+            draw_icon(surface, "worker", (first+i*step, rect.centery), 24, tint=tint)
         if count > visible:
             hidden = count-visible
             selected_hidden = max(0, selected-visible)

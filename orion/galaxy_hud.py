@@ -1,11 +1,9 @@
-"""Illustrated empire resources and the galaxy's bottom command bar."""
-
-from functools import lru_cache
+"""Empire resource indicators and the galaxy's bottom command bar."""
 
 import pygame as pg
 
 from .branding import draw_game_brand
-from .command_buttons import command_icon
+from .colony_icons import ICON_COLORS, scaled_resource_art
 from .display import Canvas
 from .galaxy_console import DIVIDER, console_panel
 from .empire import summarize_empire
@@ -13,9 +11,8 @@ from . import news
 from .research import TECHNOLOGIES
 from . import hyperlanes
 from .treasury import BANKRUPTCY_LIMIT, INTEREST_PERCENT
-from .ui import ASSETS, CYAN, GOLD, INK, MUTED, RED, font, shorten, text
+from .ui import CYAN, GOLD, INK, MUTED, RED, font, shorten, text
 
-FOOD_GREEN = (157, 199, 132)
 NAVIGATION = (
     ("open_empire", "Empire", "open_empire", "empire", "I"),
     ("open_diplomacy", "Diplomacy", "open_diplomacy", "diplomacy", "D"),
@@ -25,27 +22,6 @@ NAVIGATION = (
     ("open_objectives", "Objectives", "open_objectives", "objectives", "V"),
     ("open_news", "Turn news", "open_news", "news", "N"),
 )
-
-
-@lru_cache(maxsize=5)
-def resource_art(kind):
-    try:
-        original = pg.image.load(str(ASSETS / "resources" / f"{kind}-v1.png"))
-        return pg.transform.smoothscale(original, (256, 256))
-    except (OSError, pg.error):
-        # Older installs remain usable if the optional images have not arrived.
-        if kind in ("resources", "energy"):
-            from .planet_view import resource_icon
-            art = pg.Surface((58, 58), pg.SRCALPHA)
-            resource_icon(art, kind, (29, 29), GOLD if kind == "energy" else (204, 163, 122), 1.7)
-            return art
-        icon = {"credits": "empire", "research": "research", "food": "system"}[kind]
-        return command_icon(icon, 64, CYAN)
-
-
-@lru_cache(maxsize=60)
-def scaled_resource_art(kind, pixels):
-    return pg.transform.smoothscale(resource_art(kind), (pixels, pixels))
 
 
 def resource_card(surface, r, kind, title, value, detail, accent, *, detail_color=MUTED):
@@ -102,7 +78,7 @@ def draw_galaxy_header(app):
     bankrupt = game.credits+report.income <= BANKRUPTCY_LIMIT
     income = f"{report.income:+,} CR net / turn"
     resource_card(surface, credits, "credits", "CREDITS · DEBT" if game.credits < 0 else "CREDITS", f"{game.credits:,} CR",
-                  "Bankruptcy next turn!" if bankrupt else income, RED if game.credits < 0 else GOLD,
+                  "Bankruptcy next turn!" if bankrupt else income, RED if game.credits < 0 else ICON_COLORS["credits"],
                   detail_color=RED if bankrupt or report.income < 0 else MUTED)
     budget = (f"{report.gross_income:,} CR gross income. Upkeep {report.maintenance:,} CR, including "
               f"{game.fleet_maintenance():,} CR for ships. Interest {report.interest:,} CR. {income}.")
@@ -115,7 +91,7 @@ def draw_galaxy_header(app):
     idle = game.technology.project is None
     rate = f"{report.research:+,} RP / turn"
     resource_card(surface, research, "research", "RESEARCH · R", f"{game.research:,} RP",
-                  ("Idle · " if idle else "")+rate, CYAN, detail_color=GOLD if idle else MUTED)
+                  ("Idle · " if idle else "")+rate, ICON_COLORS["research"], detail_color=GOLD if idle else MUTED)
     diverted = sum(hyperlanes.allocations(game, "player").values())
     project = game.technology.project.name if game.technology.project else "No active project"
     card_action(app, "open_research", research, app.open_research, project+(f" · {diverted} RP to hyperlanes" if diverted else ""))
@@ -128,19 +104,19 @@ def draw_galaxy_header(app):
         return f"{count} local shortage"+("s" if count != 1 else "")
     supply = f"{report.food_produced:,} made / {report.food_consumed:,} used"
     resource_card(surface, food, "food", "FOOD SURPLUS", f"{report.food_produced-report.food_consumed:+,} / turn",
-                  shortage(report.food_shortages) if report.food_shortages else supply, FOOD_GREEN,
+                  shortage(report.food_shortages) if report.food_shortages else supply, ICON_COLORS["food"],
                   detail_color=RED if report.food_shortages else MUTED)
     local = shortage(report.food_shortages) if report.food_shortages else "All colonies supplied"
     food_detail = f"{supply} per turn. {local}. Food is supplied locally."
     card_action(app, "food_report", food, lambda: app.show_resource_detail("Food supply", food_detail, "food_report"),
                 "View food production, consumption and local shortages.")
     net = f"{report.resources:+,} RES / turn"
-    resource_card(surface, resources, "resources", "RESOURCES", f"{game.resources:,} RES", net, (204, 163, 122))
+    resource_card(surface, resources, "resources", "RESOURCES", f"{game.resources:,} RES", net, ICON_COLORS["resources"])
     stocks = f"{game.resources:,} RES stored. {net} after fuel used for power generation."
     card_action(app, "resource_report", resources, lambda: app.show_resource_detail("Resource stockpile", stocks, "resource_report"),
                 "View resource reserves and net production.")
     resource_card(surface, energy, "energy", "LOCAL ENERGY", f"{report.energy_generated:,}/{report.energy_demand:,}",
-                  shortage(report.energy_shortages) if report.energy_shortages else "Generated / needed", GOLD,
+                  shortage(report.energy_shortages) if report.energy_shortages else "Generated / needed", ICON_COLORS["energy"],
                   detail_color=RED if report.energy_shortages else MUTED)
     def show_energy():
         app.open_empire()
