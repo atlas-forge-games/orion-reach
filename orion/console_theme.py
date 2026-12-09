@@ -178,6 +178,13 @@ def draw_console_button(button, surface, active=False, pressed=False):
         label = shorten(button.label, r.w-(54 if horizontal else 14), size, family)
         left = r.x+46 if horizontal else r.centerx-font(size, family).size(label)[0]//2
         text(surface, label, (left, r.y+(29 if horizontal else 33)+shift), size, color, family)
+    elif button.style == "console_system_action":
+        size, icon_size, gap = (16, 34, 8) if r.w >= 220 else (14, 20, 6)
+        face = font(size)
+        label = shorten(button.label, r.w-10-icon_size-gap, size)
+        left = r.centerx-(icon_size+gap+face.size(label)[0])//2
+        _icon(surface, button.icon, (left, r.centery-icon_size//2+shift), icon_size, icon_color)
+        text(surface, label, (left+icon_size+gap, r.centery-face.get_height()//2+shift), size, color)
     elif primary:
         left = r.x+14
         if button.icon:

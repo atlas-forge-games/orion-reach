@@ -69,6 +69,51 @@ class WindowLayoutTests(unittest.TestCase):
         self.click('galaxy_map')
         self.assertEqual(app.screen,'galaxy')
 
+    def test_system_action_labels_fit_and_both_open_the_selected_star(self):
+        app = self.app
+        app.game.encounters.enabled = True
+        for window, scale in (((1440, 900), 100), ((1280, 800), 175), ((900, 1200), 175)):
+            with self.subTest(window=window, scale=scale):
+                app.window = pg.display.set_mode(window)
+                app.settings['ui_scale'] = scale
+                app.open_system(1)
+                self.frame()
+                buttons = {b.key: b for b in app.buttons}
+                structures = buttons['system_megastructures']
+                search = buttons['system_encounters']
+                left, right = (app.canvas.rect(b.rect) for b in (structures, search))
+                self.assertEqual((structures.icon, search.icon), ('megastructures', 'encounters'))
+                self.assertEqual(left.top, right.top)
+                self.assertLess(left.right, right.left)
+                self.assertGreater(left.top, app.canvas.rect(buttons['open_objectives'].rect).bottom)
+                clipped = {label for _, label in app.canvas.text_regions}
+                self.assertFalse({structures.label, search.label} & clipped)
+                self.click(structures.key)
+                self.assertEqual((app.screen, app.game.selected_system), ('megastructure', 1))
+                app.open_system(1)
+                self.frame()
+                self.click(search.key)
+                self.assertEqual((app.screen, app.game.selected_system), ('encounters', 1))
+
+    def test_known_and_uncharted_systems_have_only_the_shared_footer_actions(self):
+        from orion.model import new_game
+        app = self.app
+        app.game = new_game(seed=12, random_starts=False, fog_of_war=True, with_encounters=False,
+                            with_black_holes=False)
+        unknown = next(s.id for s in app.game.systems if not app.game.system_explored(s.id))
+        for sid in (0, unknown):
+            with self.subTest(system=sid):
+                app.open_system(sid)
+                self.frame()
+                keys = {b.key for b in app.buttons}
+                self.assertFalse(keys & {'system_previous', 'system_next', 'system_pause', 'system_save',
+                                         'system_encounters'})
+                footer = {b.key for b in app.buttons if b.rect.top >= 820}
+                self.assertEqual(footer, {'galaxy_map', 'end_turn'})
+                self.assertEqual('system_megastructures' in keys, sid == 0)
+                if sid == unknown:
+                    self.assertIn('unexplored_fleets', keys)
+
     def test_map_distances_and_combat_cells_have_one_scale_on_both_axes(self):
         camera = GalaxyCamera()
         for size in ((2133,900),(1440,1700),(823,514)):

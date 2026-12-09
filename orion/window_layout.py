@@ -20,6 +20,8 @@ def view_profile(app):
     screen, game = app.screen, app.game
     if screen == 'settings' and not app.settings_section:
         return 'settings_overview'
+    if screen == 'system' and game and not game.system_explored(game.selected_system):
+        return 'system_unsurveyed'
     if screen == 'objectives':
         return 'objectives_race' if app.objectives_tab == 'race' else 'objectives_standard'
     if screen == 'research':
@@ -162,7 +164,8 @@ COMPACT_ROWS = {
     'hyperlane': (HEADER, (285, ()), (686, (797,)), (806, ()), FOOTER),
     'megastructure': (HEADER, (285, ()), (745, (797,)), (806, ()), FOOTER),
     'encounters': (HEADER, (290, ()), (739, (590,)), (830, ()), FOOTER),
-    'system': (HEADER, (304, ()), (632, ()), (802, (393,725,1057)), FOOTER),
+    'system': (HEADER, (180, (533,)), (304, ()), (632, ()), (802, (393,725,1057)), (900, ())),
+    'system_unsurveyed': (HEADER, (304, ()), (802, ()), (900, ())),
     'settings': ((314, ()), (715, (336,)), (900, ())),
     'settings_overview': ((314,()), (500,(720,)), (705,(720,)), (900,())),
     'sim_setup': ((110,(705,)), (204,(999,)), (732,(436,1005)), (832,(693,)), (900,(982,))),

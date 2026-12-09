@@ -1,11 +1,11 @@
-"""Beveled command controls and scalable, code-drawn navigation icons."""
+"""Beveled command controls and scalable navigation icons."""
 
 from functools import lru_cache
 import math
 
 import pygame as pg
 
-from .ui import CYAN, FAINT, GOLD, INK, MUTED, font, shorten, text
+from .ui import ASSETS, CYAN, FAINT, GOLD, INK, MUTED, font, shorten, text
 
 
 def blend(a, b, amount):
@@ -55,7 +55,13 @@ def command_frame(size, primary, active, pressed, enabled):
 
 @lru_cache(maxsize=128)
 def command_icon(name, size, color):
-    """Draw at 3× resolution for clean small icons without new bitmap assets."""
+    """Render a navigation icon at the requested pixel size and theme color."""
+    if name in ("megastructures", "encounters"):
+        mask = pg.image.load(str(ASSETS / "ui" / f"{name}.png"))
+        icon = pg.transform.smoothscale(mask, (size, size))
+        icon.fill(color, special_flags=pg.BLEND_RGB_MULT)
+        return icon
+
     scale = 3
     canvas = pg.Surface((size*scale, size*scale), pg.SRCALPHA)
     unit = size*scale/32

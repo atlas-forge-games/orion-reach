@@ -78,10 +78,6 @@ def draw_unsurveyed_system(app, system):
     app.button("unexplored_fleets", "Open fleets", (522, 644, 261, 48), app.open_fleets)
     app.button("unexplored_scout", "Build a scout", (801, 644, 293, 48), app.open_scout_shipyard,
                enabled=app.game.headquarters() is not None)
-    app.button("system_pause", "Menu", (64, 832, 127, 46), app.pause)
-    app.button("system_save", "Save game · F5", (206, 832, 222, 46), app.save_game)
-    app.button("system_previous", "← Previous system", (64, 124, 220, 46), lambda: app.cycle_system(-1))
-    app.button("system_next", "Next system →", (298, 124, 220, 46), lambda: app.cycle_system(1))
 
 
 def draw_exploration(app):

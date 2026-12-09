@@ -8,7 +8,7 @@ from . import monsters, defenses, motherships, encounters
 from .fleet_art import ship_icon
 from .exploration_view import draw_unsurveyed_system
 from .hyperlane_view import draw_system_portal
-from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, RED, RIVAL_COLOR, panel, paragraph, shorten, text
+from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, RED, RIVAL_COLOR, font, panel, paragraph, shorten, text
 
 STAR_COLORS = {"Yellow dwarf": (230, 207, 141), "Blue star": (113, 181, 231),
                "Red dwarf": (221, 124, 108), "White star": (217, 228, 239), "Orange dwarf": (235, 170, 106)}
@@ -70,6 +70,13 @@ def draw_motherships(app, system, ships):
         text(app.canvas, f"{ship.habitat.population} / 50 B · {ship.hull} hull", (rect.x+58, rect.y+32), 10, color)
 
 
+def draw_hyperlane_button(app, x):
+    label = "Forgotten hyperlanes"
+    slot = app.canvas.slot((x, 124, 224, 48))
+    slot.w = max(slot.w, font(17).size(label)[0] + 28)
+    app.button("system_hyperlanes", label, app.canvas.source_slot(slot), lambda: app.go("hyperlane"))
+
+
 def draw_system(app):
     from .black_holes import KIND
     if app.game.systems[app.game.selected_system].kind == KIND:
@@ -82,7 +89,7 @@ def draw_system(app):
         draw_unsurveyed_system(app, game.systems[game.selected_system])
         from .hyperlanes import connections
         if connections(game, game.selected_system):
-            app.button("system_hyperlanes", "Forgotten hyperlanes", (810, 124, 256, 48), lambda: app.go("hyperlane"))
+            draw_hyperlane_button(app, 64)
         return
     live = game.system_visible(system.id)
     homes = motherships.visible_at(game, system.id)
@@ -92,9 +99,13 @@ def draw_system(app):
     text(surface, shorten(system.name, 860, 52, "title"), (64, 191), 52, INK, "title")
     text(surface, f"{system.kind}   /   {len(system.worlds)} {'planet' if len(system.worlds) == 1 else 'planets'}"+
          (f"   /   {len(homes)} mothership{'s' if len(homes) != 1 else ''}" if homes else ""), (67, 260), 16, MUTED)
-    app.button("system_megastructures", "Megastructures", (570, 124, 224, 48), lambda: app.go("megastructure"))
+    app.button("system_megastructures", "Megastructures", (64, 124, 224, 48),
+               lambda: app.go("megastructure"), "console_system_action", icon="megastructures")
+    if game.encounters.enabled:
+        app.button("system_encounters", "Encounters & search", (302, 124, 224, 48),
+                   lambda: app.open_encounters(system.id), "console_system_action", icon="encounters")
     if motherships.is_wanderer(game):
-        app.button("system_hyperlanes", "Forgotten hyperlanes", (810, 124, 256, 48), lambda: app.go("hyperlane"))
+        draw_hyperlane_button(app, 540 if game.encounters.enabled else 302)
     ships, rivals = len(game.fleet_at(system.id)), len(game.foreign_fleet(system.id)) if live else 0
     guardian_status = monsters.known_status(game, system.id)
     guardian = monsters.at(game, system.id) if guardian_status else None
@@ -197,18 +208,13 @@ def draw_system(app):
     if system.megastructure:
         from .megastructure_view import draw_ribbon
         draw_ribbon(app, system, live)
-    hint = "Click a planet to survey it. Colony and fleet colors identify each empire." if system.worlds else "Use Previous / Next to survey another system."
-    if homes:
-        hint = "Click a mothership to open its habitat. Colors identify each empire's planets and mobile homes."
-    if not live:
-        hint = "Stored survey. Send a ship to refresh colony ownership, population and activity."
+    hint = None
     if guardian:
         benefit = monsters.prize_details(guardian, defeated=guardian_status == "defeated")
         hint = f"{monsters.reward_caption(guardian, defeated=guardian_status == 'defeated')} · {benefit}. " + ("Defeat its guardian to colonize." if guardian_status == "alive" else "Guardian defeated.")
-    text(surface, shorten(hint, 1310, 14), (65, 792), 14, MUTED)
-    app.button("system_pause", "Menu", (64, 832, 127, 46), app.pause)
-    app.button("system_save", "Save game · F5", (206, 832, 222, 46), app.save_game)
-    if game.encounters.enabled:
-        app.button("system_encounters", "Encounters & search", (444, 832, 300, 46), lambda: app.open_encounters(system.id))
-    app.button("system_previous", "← Previous system", (64, 124, 220, 46), lambda: app.cycle_system(-1))
-    app.button("system_next", "Next system →", (298, 124, 220, 46), lambda: app.cycle_system(1))
+    elif not live:
+        hint = "Stored survey. Send a ship to refresh colony ownership, population and activity."
+    elif homes:
+        hint = "Click a mothership to open its habitat. Colors identify each empire's planets and mobile homes."
+    if hint:
+        text(surface, shorten(hint, 1310, 14), (65, 792), 14, MUTED)
