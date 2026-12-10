@@ -13,7 +13,7 @@ os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 import pygame as pg
 
-from orion import ai, balance, defenses, economy, megastructures, population
+from orion import ai, balance, console_theme, defenses, economy, megastructures, population, research_view
 from orion.advanced_buildings import NEW_BUILDINGS
 from orion.app import App
 from orion.balance_document import BalanceDocument
@@ -23,7 +23,7 @@ from orion.research import BRANCHES, TECHNOLOGIES, ResearchState, branch_tiers, 
 from orion.research_fields import TIERS
 from orion.research_view import draw_research_points
 from orion.storage import SAVE_VERSION, Storage
-from orion.ui import CYAN, font, text_image
+from orion.ui import CYAN, GOLD, LINE, font, text_image
 
 
 def discover(game, identifier, owner='player'):
@@ -377,6 +377,55 @@ class SixFieldTests(unittest.TestCase):
                          ('civil_engineering', 50, 0))
         click_name('automated_factories', button=3)
         self.assertEqual(app.dialog['technology'], 'automated_factories')
+
+    def test_research_tabs_keep_the_same_label_and_icon_anchors(self):
+        self.addCleanup(pg.quit)
+        app = App(Path(self.temp.name), capture=True)
+        self.addCleanup(app.audio.close)
+        app.game = self.game()
+        app.go('research')
+        for window, scale in (((1440, 900), 100), ((1280, 800), 175), ((900, 1200), 175)):
+            app.window = pg.display.set_mode(window)
+            app.settings['ui_scale'] = scale
+            anchors = {}
+            for mode in ('new', 'improvements'):
+                app.select_research_mode(mode)
+                app.render()
+                buttons = [b for b in app.buttons if b.key.startswith('research_mode_')]
+                self.assertEqual([b.icon for b in buttons], ['research', 'upgrade'])
+                for button in buttons:
+                    for hover, pressed in ((False, False), (True, False), (True, True)):
+                        with self.subTest(window=window, mode=mode, tab=button.key, pressed=pressed):
+                            with patch.object(console_theme, 'text', wraps=console_theme.text) as label, \
+                                 patch.object(console_theme, 'draw_console_icon', wraps=console_theme.draw_console_icon) as icon:
+                                button.draw(app.canvas, active=hover, pressed=pressed)
+                            _, value, pos, size, _, family = label.call_args.args
+                            self.assertEqual(str(value), button.label)
+                            anchor = (pos, size, family, *icon.call_args.args[2:4])
+                            self.assertEqual(anchor, anchors.setdefault(button.key, anchor))
+
+    def test_tier_meter_displays_the_current_tier_and_fills_only_completed_segments(self):
+        pg.font.init()
+        font.cache_clear()
+        self.addCleanup(font.cache_clear)
+        for total in (4, 6, 7, 8):
+            tiers = tuple(range(1, total+1))
+            for completed, current in ((set(), 1), ({1, 2}, 3), ({1, 4}, 2), (set(tiers), total)):
+                with self.subTest(total=total, completed=completed):
+                    target = pg.Surface((208, 38))
+                    with patch.object(research_view, 'text', wraps=research_view.text) as labels:
+                        research_view.draw_tier_meter(target, target.get_rect(), tiers, current, completed, GOLD)
+                    frame = pg.mask.from_threshold(target, LINE, (1, 1, 1, 255))
+                    track = max(frame.get_bounding_rects(), key=lambda rect: rect.w)
+                    _, number, pos, size, _, family = labels.call_args.args
+                    self.assertEqual(number, str(current))
+                    self.assertLessEqual(abs(pos[0]+font(size, family).size(number)[0]//2-track.centerx), 1)
+                    for index, tier in enumerate(tiers):
+                        x = track.left+round((index+.5)*track.w/total)
+                        top = target.get_at((x, track.top+2))[:3]
+                        self.assertEqual(top == GOLD, tier == current and tier not in completed)
+                        fill = target.get_at((x, track.bottom-4))[:3]
+                        self.assertEqual(fill, (37, 95, 112) if tier in completed else (12, 27, 35))
 
     def test_research_bar_matches_the_numeric_fraction_at_full_and_compact_widths(self):
         pg.font.init()

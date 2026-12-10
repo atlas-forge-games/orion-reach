@@ -109,20 +109,24 @@ def console_panel(surface, rect, *, accent=CYAN):
     console_frame(surface, pg.Rect(rect).inflate(10, 10), accent=accent)
 
 
-def header_plate(surface, rect, label, *, color=GOLD, size=14):
+def header_plate(surface, rect, label, *, color=GOLD, size=14, icon=None, icon_color=CYAN):
     """An angled title plate with enough room for separate status/close controls."""
     if getattr(surface, "layout", None):
         allocated = surface.slot(rect)
         with surface.native_space():
-            header_plate(surface, allocated, label, color=color, size=size)
+            header_plate(surface, allocated, label, color=color, size=size, icon=icon, icon_color=icon_color)
         return
     r = pg.Rect(rect)
-    width = min(r.w, font(size, "sans_bold").size(label)[0]+28)
+    icon_size = min(25, r.h-4) if icon else 0
+    icon_space = icon_size+7 if icon else 0
+    width = min(r.w, font(size, "sans_bold").size(label)[0]+28+icon_space)
     points = [(r.x+8, r.y), (r.x+width, r.y), (r.x+width-10, r.bottom), (r.x, r.bottom), (r.x, r.y+8)]
     pg.draw.polygon(surface, (37, 34, 26), points)
     pg.draw.lines(surface, (128, 112, 76), False, points[:4], 1)
-    text(surface, shorten(label, width-24, size, "sans_bold"),
-         (r.x+12, r.centery-font(size, "sans_bold").get_height()//2), size, color, "sans_bold")
+    if icon:
+        draw_console_icon(surface, icon, (r.x+10, r.centery-icon_size//2), icon_size, icon_color)
+    text(surface, shorten(label, width-24-icon_space, size, "sans_bold"),
+         (r.x+12+icon_space, r.centery-font(size, "sans_bold").get_height()//2), size, color, "sans_bold")
 
 
 def console_row(surface, rect, *, active=False, selected=False, owner=None):
@@ -136,7 +140,7 @@ def console_row(surface, rect, *, active=False, selected=False, owner=None):
         pg.draw.line(surface, CYAN, (r.x, r.y), (r.right, r.y))
 
 
-def _icon(surface, name, pos, size, color):
+def draw_console_icon(surface, name, pos, size, color):
     scale = surface.scale if isinstance(surface, Canvas) else 1.0
     image = command_icon(name, max(1, round(size*scale)), tuple(color))
     if isinstance(surface, Canvas):
@@ -152,15 +156,24 @@ def draw_console_button(button, surface, active=False, pressed=False):
         if active:
             pg.draw.line(surface, CYAN, (r.x+10, r.bottom-1), (r.right-10, r.bottom-1), 2)
         return
-    primary = button.style in ("console_primary", "console_title_primary")
+    mode_tab = button.style in ("console_mode_tab", "console_mode_selected")
+    primary = button.style in ("console_primary", "console_title_primary", "console_mode_selected")
     compact = r.h < 45
-    console_frame(surface, r, primary=primary, active=active,
+    console_frame(surface, r, primary=primary, active=active and not (mode_tab and pressed),
                   enabled=button.enabled, compact=compact,
                   accent=CYAN if active or button.style == "console_dock" else (69, 128, 150))
     shift = 1 if pressed and button.enabled else 0
     color = FAINT if not button.enabled else (24, 25, 22) if primary else INK
     icon_color = color if primary else (89, 229, 255) if button.enabled else (90, 112, 124)
-    if button.style in ("console_title", "console_title_primary", "console_menu"):
+    if mode_tab:
+        # Selection and press change the face only. Both states share these exact anchors.
+        icon_size, inset, gap = 24, 16, 10
+        draw_console_icon(surface, button.icon, (r.x+inset, r.centery-icon_size//2), icon_size,
+                          CYAN if button.enabled and not primary else color)
+        left = r.x+inset+icon_size+gap
+        label = shorten(button.label, r.right-left-inset, 16, "sans_bold")
+        text(surface, label, (left, r.centery-font(16, "sans_bold").get_height()//2), 16, color, "sans_bold")
+    elif button.style in ("console_title", "console_title_primary", "console_menu"):
         size, family = (27, "title") if button.style.startswith("console_title") else (23, "sans")
         left = r.x+24
         top = r.y+10 if button.subtitle else r.centery-font(size, family).get_height()//2
@@ -173,7 +186,7 @@ def draw_console_button(button, surface, active=False, pressed=False):
         horizontal = r.w >= 145
         icon_size = 26 if horizontal else 22
         icon_pos = (r.x+13, r.centery-6+shift) if horizontal else (r.centerx-icon_size//2, r.y+7+shift)
-        _icon(surface, button.icon, icon_pos, icon_size, icon_color)
+        draw_console_icon(surface, button.icon, icon_pos, icon_size, icon_color)
         size, family = 14, "sans_bold"
         label = shorten(button.label, r.w-(54 if horizontal else 14), size, family)
         left = r.x+46 if horizontal else r.centerx-font(size, family).size(label)[0]//2
@@ -183,12 +196,12 @@ def draw_console_button(button, surface, active=False, pressed=False):
         face = font(size)
         label = shorten(button.label, r.w-10-icon_size-gap, size)
         left = r.centerx-(icon_size+gap+face.size(label)[0])//2
-        _icon(surface, button.icon, (left, r.centery-icon_size//2+shift), icon_size, icon_color)
+        draw_console_icon(surface, button.icon, (left, r.centery-icon_size//2+shift), icon_size, icon_color)
         text(surface, label, (left+icon_size+gap, r.centery-face.get_height()//2+shift), size, color)
     elif primary:
         left = r.x+14
         if button.icon:
-            _icon(surface, button.icon, (left, r.centery-14+shift), 28, icon_color)
+            draw_console_icon(surface, button.icon, (left, r.centery-14+shift), 28, icon_color)
             left += 39
         size = 21 if r.h >= 48 else 14
         room = r.right-left-(38 if button.shortcut else 12)
@@ -212,7 +225,7 @@ def draw_console_button(button, surface, active=False, pressed=False):
         left = r.x+padding
         if button.icon:
             icon_size = 27 if r.h >= 50 else 20
-            _icon(surface, button.icon, (left, r.centery-icon_size//2+shift), icon_size, icon_color)
+            draw_console_icon(surface, button.icon, (left, r.centery-icon_size//2+shift), icon_size, icon_color)
             left += icon_size+9
         right = r.right-padding
         # Header commands reserve a separate shortcut area. The compact galaxy

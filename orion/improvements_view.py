@@ -7,10 +7,11 @@ PER_PAGE = 7
 
 
 def draw_research_tabs(app):
-    for mode, label, x in (('new', 'New technologies', 824), ('improvements', 'Improve existing', 1104)):
+    for mode, label, icon, x in (('new', 'New technologies', 'research', 824),
+                                 ('improvements', 'Improve existing', 'upgrade', 1104)):
         app.button('research_mode_'+mode, label, (x, 124, 272, 46),
                    lambda m=mode: app.select_research_mode(m),
-                   'primary' if app.research_mode == mode else 'ghost')
+                   'console_mode_selected' if app.research_mode == mode else 'console_mode_tab', icon=icon)
 
 
 def draw_improvements(app):

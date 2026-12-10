@@ -88,6 +88,43 @@ def command_icon(name, size, color):
                 points.append((16+x*math.cos(angle)-y*math.sin(angle), 16+x*math.sin(angle)+y*math.cos(angle)))
             line(points, width=1.15)
         circle((27, 16), 1.8, 0)
+    elif name == "upgrade":
+        for y in (5, 15):
+            line([(5, y+10), (16, y), (27, y+10)], width=2.6)
+    elif name == "reactor":
+        circle((16, 16), 13, 1.8)
+        filled([(18, 5), (9, 18), (15, 18), (13, 27), (24, 13), (17, 13)])
+    elif name == "reticle":
+        circle((16, 16), 10, 1.8)
+        for start, end in (((16, 2), (16, 11)), ((16, 21), (16, 30)),
+                           ((2, 16), (11, 16)), ((21, 16), (30, 16))):
+            line([start, end], width=1.8)
+        circle((16, 16), 1.6, 0)
+    elif name == "rocket":
+        line([(9, 18), (12, 12), (18, 6), (24, 3), (29, 3), (29, 8),
+              (26, 14), (20, 20), (14, 23)], True, width=1.8)
+        circle((22, 10), 2.4)
+        line([(13, 11), (8, 11), (3, 17), (9, 18)])
+        line([(21, 20), (21, 25), (15, 30), (14, 23)])
+        line([(9, 23), (4, 28)], width=2)
+    elif name == "factory":
+        line([(3, 28), (3, 16), (11, 11), (11, 16), (19, 11), (19, 16),
+              (22, 16), (23, 4), (27, 4), (28, 28)], True, width=1.8)
+        for x in (8, 15, 22):
+            line([(x, 21), (x, 24)], width=2.1)
+    elif name == "dna":
+        for direction in (-1, 1):
+            line([(16+direction*8*math.cos(step*math.tau/24), 4+step)
+                  for step in range(25)], width=1.9)
+        for step in (1, 3, 10, 14, 21, 23):
+            half = abs(8*math.cos(step*math.tau/24))
+            line([(16-half, 4+step), (16+half, 4+step)], width=1.3)
+    elif name == "relic_scan":
+        for x, y, dx, dy in ((3, 3, 1, 1), (29, 3, -1, 1), (3, 29, 1, -1), (29, 29, -1, -1)):
+            line([(x+5*dx, y), (x, y), (x, y+5*dy)], width=1.8)
+        line([(7, 13), (11, 8), (21, 8), (25, 13), (16, 25)], True, width=1.7)
+        line([(7, 13), (25, 13)])
+        line([(11, 8), (14, 13), (16, 24), (18, 13), (21, 8)], width=1)
     elif name == "fleets":
         for x, y, length in ((16, 3, 19), (6, 15, 12), (26, 15, 12)):
             half = length*.29

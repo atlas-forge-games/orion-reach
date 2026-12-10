@@ -10,8 +10,14 @@ from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, branch_tiers, choices
 from .research_fields import is_modern
 from .buildings import BUILDINGS
 from .building_art import draw_building_art
-from .console_theme import console_frame, header_plate
+from .console_theme import console_frame, draw_console_icon, header_plate
 from .ui import CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, font, panel, paragraph, shorten, text, wrapped_lines
+
+
+FIELD_ICONS = {
+    'power': 'reactor', 'physics': 'reticle', 'starships': 'rocket',
+    'construction': 'factory', 'biology': 'dna', 'computers': 'relic_scan',
+}
 
 
 def draw_research(app):
@@ -138,6 +144,35 @@ def draw_choice_row(app, technology, rect):
         text(surface, label, (r.right-10, r.y+5), 14, color, right=True)
 
 
+def draw_tier_meter(surface, rect, tiers, current, completed, accent=CYAN):
+    """Fill discovered tiers and outline the current tier, including in older saves with gaps."""
+    if getattr(surface, 'layout', None):
+        slot = surface.slot(rect)
+        with surface.native_space():
+            return draw_tier_meter(surface, slot, tiers, current, completed, accent)
+    rect = pg.Rect(rect)
+    face = font(14, 'mono')
+    width = min(136, rect.w-face.size('Tier')[0]-8)
+    track = pg.Rect(0, 0, width, min(rect.h, 22))
+    track.midright = rect.midright
+    text(surface, 'Tier', (track.left-8, track.centery-face.get_height()//2), 14, MUTED, 'mono', right=True)
+    pg.draw.rect(surface, LINE, track, border_radius=3)
+    inside = track.inflate(-4, -4)
+    gap = 2
+    span = inside.w+gap
+    for i, tier in enumerate(tiers):
+        left = inside.left+i*span//len(tiers)
+        right = inside.left+(i+1)*span//len(tiers)-gap
+        segment = pg.Rect(left, inside.y, right-left, inside.h)
+        pg.draw.rect(surface, (37, 95, 112) if tier in completed else (12, 27, 35), segment)
+        if tier == current and tier not in completed:
+            pg.draw.rect(surface, accent, segment, 1)
+    number = str(current)
+    number_face = font(14, 'mono_bold')
+    text(surface, number, (track.centerx-number_face.size(number)[0]//2,
+                           track.centery-number_face.get_height()//2), 14, INK, 'mono_bold')
+
+
 def draw_field_overview(app):
     if is_modern(BRANCHES):
         return draw_six_fields(app)
@@ -162,22 +197,20 @@ def draw_field_overview(app):
             text(surface, caption, (x+17, y+71), 11, MUTED)
             app.button("research_legacy_objectives", "", (x+1, y+1, width-2, height-2), app.open_objectives, "hotspot")
             continue
-        else:
-            tier, tiers = state.next_tier(branch.id), branch_tiers(branch.id)
-            options = choices(branch.id, tier)
-            complete = len(state.completed_tiers(branch.id)) == len(tiers)
-            name, tier_label = branch.name, f"TIER {TIER_NAMES[tier-1]} / {TIER_NAMES[tiers[-1]-1]}"
-            key, action = f"research_branch_{branch.id}", lambda b=branch.id: app.select_research_branch(b)
+        tier, tiers = state.next_tier(branch.id), branch_tiers(branch.id)
+        options = choices(branch.id, tier)
+        completed = state.completed_tiers(branch.id)
+        complete = all(t in completed for t in tiers)
         active = next((t for t in options if t.id == state.active), None)
         panel(surface, (x, y, width, height), (10, 24, 32), GOLD if active else LINE)
-        header_plate(surface, (x+6, y+5, 300, 27), name, size=17, color=GOLD if active else INK)
-        text(surface, tier_label, (x+324, y+12), 9, MUTED, "mono")
+        header_plate(surface, (x+6, y+5, 278, 27), branch.name, size=17, color=GOLD if active else INK)
+        draw_tier_meter(surface, (x+291, y+6, 148, 25), tiers, tier, completed, GOLD if active else CYAN)
         candidate = active or options[0]
         cost = state.project_cost if active else candidate.cost
-        budget = ("DISABLED" if branch is None and "science" not in game.victory_conditions else
-                  "COMPLETE" if complete else f"{cost} RP · {project_eta(game, candidate, rate)}")
-        text(surface, budget, (x+width-14, y+11), 11, CYAN if complete else MUTED, right=True)
-        app.button(key, "", (x+1, y+1, width-2, 32), action, "hotspot")
+        budget = "COMPLETE" if complete else f"{cost} RP · {project_eta(game, candidate, rate)}"
+        text(surface, shorten(budget, width-459, 11), (x+width-14, y+11), 11, CYAN if complete else MUTED, right=True)
+        app.button(f"research_branch_{branch.id}", "", (x+1, y+1, width-2, 32),
+                   lambda b=branch.id: app.select_research_branch(b), "hotspot")
         for row, technology in enumerate(options):
             draw_choice_row(app, technology, (x+7, y+38+row*27, width-14, 25))
 
@@ -214,8 +247,10 @@ def draw_six_fields(app):
         options = choices(branch.id, tier)
         active = state.active in {t.id for t in options}
         panel(surface, (x, y, width, height), (10, 24, 32), GOLD if active else LINE)
-        header_plate(surface, (x+6, y+6, width-190, 28), branch.name, size=18, color=GOLD if active else INK)
-        text(surface, f'TIER {TIER_NAMES[tier-1]} / {TIER_NAMES[tiers[-1]-1]}', (x+width-15, y+15), 10, CYAN, 'mono', right=True)
+        accent = GOLD if active else CYAN
+        header_plate(surface, (x+6, y+6, width-205, 28), branch.name, size=18, color=GOLD if active else INK,
+                     icon=FIELD_ICONS[branch.id], icon_color=accent)
+        draw_tier_meter(surface, (x+width-191, y+7, 176, 26), tiers, tier, state.completed_tiers(branch.id), accent)
         app.button('research_branch_'+branch.id, '', (x+1, y+1, width-2, 37),
                    lambda b=branch.id: app.select_research_branch(b), 'hotspot')
         text(surface, branch.description, (x+15, y+44), 11, MUTED)
@@ -242,6 +277,8 @@ def draw_branch_detail(app):
 
     draw_project_summary(app, rate, top=292)
 
+    modern = is_modern(BRANCHES)
+    project_branch = TECHNOLOGIES[state.active].branch if state.active else None
     for index, item in enumerate(BRANCHES.values()):
         y = 419+index*44
         selected = item.id == branch.id
@@ -249,7 +286,10 @@ def draw_branch_detail(app):
         if selected:
             pg.draw.rect(surface, GOLD, (64, y, 3, 39))
         count, total = len(state.completed_tiers(item.id)), len(branch_tiers(item.id))
-        text(surface, f"{index+1:02}", (79, y+13), 10, GOLD if selected else FAINT, "mono")
+        if modern:
+            draw_console_icon(surface, FIELD_ICONS[item.id], (76, y+7), 24, GOLD if item.id == project_branch else CYAN)
+        else:
+            text(surface, f"{index+1:02}", (79, y+13), 10, GOLD if selected else FAINT, "mono")
         text(surface, item.name, (110, y+10), 15, INK if selected else MUTED)
         text(surface, f"{count}/{total}", (365, y+13), 10, CYAN if count else FAINT, "mono", right=True)
         app.button(f"research_branch_{item.id}", "", (64, y, 318, 39),

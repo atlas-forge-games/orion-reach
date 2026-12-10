@@ -27,6 +27,8 @@ def view_profile(app):
     if screen == 'research':
         from .research import BRANCHES
         from .research_fields import is_modern
+        if app.research_mode == 'improvements':
+            return 'research_improvements'
         if not app.research_overview:
             return 'research_detail'
         if not is_modern(BRANCHES):
@@ -139,6 +141,7 @@ def reference_layout(source, available, screen, *, compact=True):
 # fit alongside each other, start a new row. Drawing and input use the same
 # rectangles, so sorting, paging and tooltips continue to use the view's data.
 HEADER = (110, (382, 583, 802, 990, 1184))
+RESEARCH_MODES = (180, (816,))
 FOOTER = (900, (816,))
 SINGLE_COLUMN = ((900, ()),)
 COMPACT_ROWS = {
@@ -175,9 +178,10 @@ COMPACT_ROWS = {
     'rival': (HEADER, (282,()), (398,(499,945)), (800,()), FOOTER),
     'rival_observer': (HEADER, (284,()), (398,(319,580,842,1104)), (800,(815,)), FOOTER),
     'info': ((218,()), (802,(288,628)), FOOTER),
-    'research': (HEADER, (296,()), (464,(720,)), (632,(720,)), (803,(720,)), FOOTER),
-    'research_classic': (HEADER, (296,()), (821,(720,)), FOOTER),
-    'research_detail': (HEADER, (405,()), (812,(396,)), FOOTER),
+    'research': (HEADER, RESEARCH_MODES, (296,()), (464,(720,)), (632,(720,)), (803,(720,)), FOOTER),
+    'research_classic': (HEADER, RESEARCH_MODES, (296,()), (821,(720,)), FOOTER),
+    'research_detail': (HEADER, RESEARCH_MODES, (405,()), (812,(396,)), FOOTER),
+    'research_improvements': (HEADER, RESEARCH_MODES, (296,()), (812,(420,)), FOOTER),
     'council': ((315,()), (752,()), (810,()), FOOTER),
     'observer': ((309,()), (703,()), (810,()), FOOTER),
     'news': (HEADER, (821,()), FOOTER),
