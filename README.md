@@ -1,31 +1,32 @@
-# Age of the Stars — v0.98.6 production picker
+# Age of the Stars
 
-On **Choose production**, each column fits up to ten building or ship cards per
-page. Click **Queue** once or double-click a card to add one order. Right-click
-a card to inspect the building or ship. Ship roles and combat stats appear in
-that inspection window.
+Age of the Stars is a single-player, turn-based 4X space strategy game inspired
+by *Master of Orion II*. Lead one of 13 civilizations in a procedurally generated
+galaxy. Settle new worlds, negotiate treaties, and command ships of your own
+design in tactical fleet battles.
 
-## Install
+![Galaxy map showing named star systems and fleets in orbit](screenshots/galaxy_compact_factions_map.png)
 
-Extract this update into your **v0.98.5** repository, in the folder containing
-`main.py`. Replace the included files and restart the game.
+## Run the game
 
-## Validation
+Install **Python 3.10 or newer**. On GitHub, choose **Code → Download ZIP** and
+extract the archive, or clone the repository. Open the folder containing `main.py`.
 
-Run the production controls and layout tests from the repository root.
+- On **Windows**, double-click `launch.bat`. The launcher also checks GitHub for game updates at startup.
+- On **macOS or Linux**, open a terminal in that folder and run `sh launch.sh`.
 
-```bash
-python -m pytest -q tests/test_production_info.py tests/test_production_queue.py tests/test_surface_construction.py tests/test_designer.py::DesignerUITests
-```
+Both launchers create a local Python environment and install pygame-ce on first
+use. From the main menu, choose **New Game**, pick a civilization, set the galaxy
+size and number of rivals, then choose **Begin expedition**.
 
-## Commit commands
+## Playing a campaign
 
-From the repository root after extracting the update, run
+- Send scouts to investigate star systems and find worlds to settle. On a colony's **Choose production** screen, double-click a building or ship to queue it. Right-click a card to inspect it.
+- Choose one of three technologies at each tier across six research fields. In the ship designer, fit weapons, shields, and engines to a hull, then build that design at a colony.
+- Choose which victories to enable. You can conquer your rivals, win a Galactic Council election, or pursue your civilization's own objective. The Wanderers live aboard motherships and can win by rediscovering every forgotten hyperlane.
 
-```bash
-git status
-git add README.md orion/__init__.py orion/app.py orion/planet_view.py tests/test_designer.py tests/test_production_info.py
-git diff --cached --stat
-git commit -m "Compact production cards and add double-click queueing (v0.98.6)"
-git push
-```
+[Ship designer guide](docs/ship-designer.md) · [Civilization objectives](docs/civilization-legacies.md) · [Combat simulator](docs/combat-simulator.md)
+
+## License
+
+[Development license](LICENSE) · [Artwork and audio](ASSET_LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
