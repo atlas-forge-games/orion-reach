@@ -2506,6 +2506,7 @@ class App:
         button.action()
 
     def handle_event(self,event):
+        """Return True when the next input can reuse the current hit targets."""
         if self.turn_busy and event.type in TURN_INPUT_EVENTS:
             return
         if self.last_production_click and (event.type in (pg.KEYDOWN,pg.MOUSEWHEEL,pg.WINDOWFOCUSLOST) or
@@ -2665,7 +2666,12 @@ class App:
                 incoming="".join(c for c in incoming if c in "0123456789")
             setattr(self,self.field,(current+incoming)[:9 if self.field=="seed" else 28])
         if event.type!=pg.KEYDOWN:
-            return
+            # Drags and scrollbars have already been handled above. A plain
+            # galaxy hover or left press changes highlighting until release.
+            pointer_only = event.type == pg.MOUSEMOTION or (
+                event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and self.pressed is not None)
+            return (pointer_only and self.screen == "galaxy" and not self.dialog and not self.fleet_popup
+                    and not self.map_order_ids and self.route_ship_id is None)
         if event.key==pg.K_F11 and not self.dialog:
             self.toggle_setting("fullscreen")
             return
@@ -3494,12 +3500,12 @@ class App:
             if regions_dirty and event.type in (pg.MOUSEBUTTONDOWN,pg.MOUSEBUTTONUP,pg.KEYDOWN):
                 self.render()
                 regions_dirty=False
-            self.handle_event(event)
+            targets_unchanged=self.handle_event(event)
             if self.turn_generation!=generation:
                 # A request ends this batch's commands, including when it opens
                 # a production prompt instead of running the simulation.
                 regions_dirty=False
-            else:
+            elif not targets_unchanged:
                 # Hover previews may also change controls. Coalesce their
                 # events, but refresh before the next actual click or key.
                 regions_dirty=True

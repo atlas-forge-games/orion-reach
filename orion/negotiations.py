@@ -5,6 +5,7 @@ same assessment displayed by the interface, and only intelligence it can see.
 """
 from . import coalitions, diplomacy, first_contact, diplomatic_preferences as preferences
 from .diplomacy import Proposal, TerritorialPromise
+from .frame_cache import cached_in_frame
 from .production import distance_ly
 
 PROMISE_TURNS = CEASEFIRE_TURNS = 20
@@ -30,11 +31,23 @@ def incoming(game, recipient='player'):
             and game.colony_systems(s.proposal.sender) and game.colony_systems(recipient)]
 
 
+@cached_in_frame
+def _chart_promises(game):
+    """Index active player commitments once for all labels in this frame."""
+    by_system = {}
+    if game.is_observer:
+        return by_system
+    for rival in game.opponents:
+        for promise in game.diplomacy_between('player', rival).territorial_promises:
+            if (promise.until_turn > game.turn and game.colony_systems(promise.promisor)
+                    and game.colony_systems(promise.beneficiary)):
+                by_system.setdefault(promise.system_id, []).append(promise)
+    return by_system
+
+
 def system_promises(game, system_id):
     """Only player commitments are public on the player's chart."""
-    return [p for a, b, state in pairs(game) if 'player' in (a, b)
-            for p in state.territorial_promises if p.system_id == system_id and p.until_turn > game.turn
-            and game.colony_systems(p.promisor) and game.colony_systems(p.beneficiary)]
+    return list(_chart_promises(game).get(system_id, ()))
 
 
 def promises_at(game, owner, system_id):

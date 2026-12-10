@@ -32,6 +32,8 @@ def map_contacts(app):
 
 def contact_markers(app, rect):
     contacts = [c for c in map_contacts(app) if rect.collidepoint(app.map_pos(c.x, c.y))]
+    if not contacts:
+        return []
     obstacles = star_obstacles(app, rect)
     obstacles += [r.inflate(4, 4) for _, r, _ in fleet_markers(app, rect)+guardian_markers(app, rect)]
     anchors = [app.map_pos(c.x, c.y) for c in contacts]

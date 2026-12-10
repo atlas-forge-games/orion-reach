@@ -1,7 +1,7 @@
 """Clickable galaxy fleets, their ship manifest, and destination previews."""
 
 from dataclasses import replace
-from functools import lru_cache
+from functools import lru_cache, wraps
 from math import floor, hypot
 import pygame as pg
 
@@ -9,6 +9,7 @@ from .colony_view import turn_label
 from .fleet_art import ship_icon, ship_portrait
 from .monster_art import draw_guardian_symbol
 from .fleets import group_fleets
+from .frame_cache import cached_in_frame
 from .model import PLAYER, RIVAL
 from .galaxy_labels import label_size, system_label
 from .galaxy_console import console_panel, header_plate
@@ -32,6 +33,18 @@ HULL_TRACK = (43, 62, 77)
 DOCK_OFFSET = (22, 22)
 DOCK_SPACING = 30
 DOCK_COLUMNS = 3
+
+
+def _map_layout_in_frame(build):
+    """Share read-only marker geometry across layers of a single map draw."""
+    @cached_in_frame
+    def layout(game, app, bounds):
+        return build(app, pg.Rect(bounds))
+
+    @wraps(build)
+    def lookup(app, map_rect):
+        return layout(app.game, app, tuple(map_rect))
+    return lookup
 
 
 def draw_dashed_route(surface, color, origin, destination):
@@ -110,6 +123,7 @@ def docking_slots(app, groups):
     return result
 
 
+@_map_layout_in_frame
 def compact_fleet_markers(app, map_rect):
     """Docked icons keep fixed slots; queued icons line up at their route's start."""
     groups = group_fleets(app.game.visible_ships())
@@ -246,29 +260,34 @@ def marker_layout(bounds, star_obstacles, preferred_rects, padding=4):
     return tuple(result)
 
 
+@_map_layout_in_frame
 def star_label_rects(app, map_rect):
     """Keep names inside the rectangular map and clear of nearby stars and names."""
     systems = app.map_systems()
     style = map_style(app)
     scale = star_zoom_scale(app.map_camera.zoom) if style == "clean" else 1
     radius = star_hit_radius(app.map_camera.zoom) if style == "clean" else 15
-    named_systems = [s for s in systems if system_label(app.game, s, style)]
-    obstacles = [hit_rect(app.star_pos(s)) if s.kind == black_holes.KIND else
-                 pg.Rect(round(app.star_pos(s)[0])-radius, round(app.star_pos(s)[1])-radius, 2*radius, 2*radius)
-                 for s in systems]
+    obstacles = []
+    named_ids = []
+    preferred = []
+    for system in systems:
+        x, y = app.star_pos(system)
+        hole = system.kind == black_holes.KIND
+        obstacles.append(hit_rect((x, y)) if hole else
+                         pg.Rect(round(x)-radius, round(y)-radius, 2*radius, 2*radius))
+        label = system_label(app.game, system, style)
+        if label:
+            width, height = label_size(label, style, app.canvas.scale)
+            top = round(y)-height//2 if style == "clean" else round(y)-9
+            offset = 36 if hole else round(24*scale) if style == "clean" else 17
+            named_ids.append(system.id)
+            preferred.append((round(x)+offset, top, width, height))
     obstacles.extend(app.map_overlays())
     if style == "clean":
         obstacles.extend(rect.inflate(4, 4) for _, rect, _ in compact_fleet_markers(app, map_rect))
-    preferred = []
-    for system in named_systems:
-        x, y = app.star_pos(system)
-        width, height = label_size(system_label(app.game, system, style), style, app.canvas.scale)
-        top = round(y)-height//2 if style == "clean" else round(y)-9
-        offset = 36 if system.kind == black_holes.KIND else round(24*scale) if style == "clean" else 17
-        preferred.append((round(x)+offset, top, width, height))
     rectangles = marker_layout(tuple(map_rect.inflate(-10, -10)),
                                tuple(tuple(r) for r in obstacles), tuple(preferred))
-    return {s.id: pg.Rect(rect) for s, rect in zip(named_systems, rectangles)}
+    return {sid: pg.Rect(rect) for sid, rect in zip(named_ids, rectangles)}
 
 
 def star_obstacles(app, map_rect, radius=21):
@@ -286,10 +305,13 @@ def star_obstacles(app, map_rect, radius=21):
     return obstacles
 
 
+@_map_layout_in_frame
 def guardian_markers(app, map_rect):
     """Known threats have their own symbol and hit target; hidden deaths stay private."""
     guardians = [g for g in app.game.guardians if monsters.known_status(app.game, g.system_id) == "alive"
                  and map_rect.collidepoint(app.star_pos(app.game.systems[g.system_id]))]
+    if not guardians:
+        return []
     obstacles = star_obstacles(app, map_rect)
     anchors = [app.star_pos(app.game.systems[g.system_id]) for g in guardians]
     preferred = [(round(x)-34, round(y)-33, 24, 24) for x, y in anchors]
@@ -312,6 +334,7 @@ def draw_map_guardians(app, map_rect):
     app.canvas.set_clip(old_clip)
 
 
+@_map_layout_in_frame
 def pirate_markers(app, map_rect):
     from . import encounters
     systems = sorted({e.system_id for e in app.game.encounters.fleets

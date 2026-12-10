@@ -27,6 +27,25 @@ def previous_visibility(game, system_id, owner='player'):
 
 
 class VisibilityPerformanceTests(unittest.TestCase):
+    def test_promised_systems_scan_player_relations_once_and_refresh_next_frame(self):
+        from orion.diplomacy import TerritorialPromise
+        from orion.galaxy_labels import system_label
+        game = new_game(seed=12, galaxy_size='Expansive', rival_count='all',
+                        fog_of_war=False, with_guardians=False)
+        game.diplomacy.territorial_promises.append(
+            TerritorialPromise('rival', 'player', 3, game.turn, game.turn+1))
+        game.diplomacy_between('rival', 'rival_2').territorial_promises.append(
+            TerritorialPromise('rival', 'rival_2', 4, game.turn, game.turn+5))
+        with patch.object(game, 'diplomacy_between', wraps=game.diplomacy_between) as relationships:
+            with frame_queries(game):
+                marked = [s.id for s in game.systems if '◇' in system_label(game, s)]
+            self.assertEqual(marked, [3])
+            self.assertEqual([call.args for call in relationships.call_args_list],
+                             [('player', rival) for rival in game.opponents])
+        game.turn += 1
+        with frame_queries(game):
+            self.assertNotIn('◇', system_label(game, game.systems[3]))
+
     def test_direct_checks_match_existing_visibility_for_every_empire_and_system(self):
         for race in ('wanderers', 'terran', 'observer'):
             game = new_game(seed=12, race_id=race, rival_count=3)
@@ -173,6 +192,19 @@ class InputPerformanceTests(unittest.TestCase):
             app.render()
             self.assertEqual(drawing.call_count, 1)
         self.assertEqual(app.mouse, app.logical_pos(events[-1].pos))
+
+    def test_ordinary_star_click_presents_the_selected_system_in_one_frame(self):
+        app = self.app
+        star = next(b for b in app.buttons if b.key.startswith('star_') and b.key != 'star_0')
+        pos = app.window_pos(star.rect.center)
+        events = [pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(1, 0), buttons=(0, 0, 0))]
+        events.extend(pg.event.Event(kind, pos=pos, button=1) for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP))
+        with patch.object(app, 'render', wraps=app.render) as drawing:
+            app.process_events(events)
+            app.render()
+            app.present()
+        self.assertEqual(app.game.selected_system, int(star.key[5:]))
+        self.assertEqual(drawing.call_count, 1)
 
     def test_screen_transition_refreshes_click_targets_within_the_same_batch(self):
         app = self.app
