@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from . import race_victory
+from .hotseat import Hotseat
 from dataclasses import asdict, dataclass, field, replace
 import math
 import random
@@ -791,6 +792,11 @@ class GameState:
     encounters: encounter_rules.EncounterState = field(default_factory=encounter_rules.EncounterState)
     union_missions: list[accession.Mission] = field(default_factory=list)
     legacy: race_victory.LegacyState = field(default_factory=race_victory.LegacyState)
+    hotseat: Hotseat | None = None
+
+    @property
+    def computer_owners(self):
+        return tuple(owner for owner in self.opponents if not self.hotseat or owner not in self.hotseat.seats)
 
     @property
     def is_observer(self):
@@ -870,7 +876,7 @@ class GameState:
     def production_design(self, identifier, owner=PLAYER):
         from .improvements import improve_design
         state = self.research_state(owner)
-        if owner == PLAYER:
+        if owner == PLAYER and not self.hotseat:
             from .designs import standard_design
             return improve_design(self.design_for(identifier) or standard_design(identifier), state.improvements)
         if identifier in HULLS:
@@ -1099,6 +1105,8 @@ class GameState:
         if discovered and owner != PLAYER:
             self.rival_event(f"Completed {discovered.name}.", turn=self.turn, owner=owner)
         if discovered:
+            if self.hotseat:
+                self.hotseat.record(self.turn, (owner,), f"Research completed: {discovered.name}.")
             black_holes.report_mapping(self, owner)
             exploration_rules.refresh(self)
         return discovered
@@ -1894,6 +1902,11 @@ class GameState:
         return sum(ship.maintenance for ship in self.ships if ship.owner == owner)
 
     def advance_turn(self):
+        if self.hotseat:
+            raise RuleError("End the active hot-seat player's orders first.")
+        return self._advance_shared_round()
+
+    def _advance_shared_round(self):
         try:
             return self._advance_turn()
         finally:
@@ -1907,6 +1920,8 @@ class GameState:
         """AI orders, starting yields, travel and local production, then bank income."""
         if self.result is None and self.combat is None and any(treasury.bankrupt(self, o) for o in self.owners):
             self.check_victory(convene=False)
+            if self.hotseat and self.result:
+                return TurnReport(0, 0, [])
         self._require_strategy()
         from . import negotiations
         negotiations.advance(self)
@@ -1918,7 +1933,7 @@ class GameState:
             return TurnReport(0, 0, [])
         if encounter_rules.intercept(self):
             return TurnReport(0, 0, [])
-        if combat_rules.intercept(self):
+        if combat_rules.intercept(self) or self.result is not None:
             return TurnReport(0, 0, [])
         # Freeze the outgoing turn's live totals before AI orders and simulation.
         species.normalize(self)
@@ -1936,7 +1951,7 @@ class GameState:
         alerts, ground_battles = [], []
         slave_start = {(s.id, p.id): (p.owner, p.slaves) for s in self.systems for p in s.worlds if p.slaves}
         from .ai import run_ai
-        for owner in self.opponents:
+        for owner in self.computer_owners:
             if not self.colony_systems(owner):
                 continue
             alerts.extend(run_ai(self, owner, ground_reports=ground_battles))
@@ -1964,6 +1979,8 @@ class GameState:
                     if black_holes.at(self, ship.system_id) and not black_holes.can_explore(self, ship.owner):
                         continue  # Report the lost expedition after advancing the turn.
                     message = f"{ship.name} at {self.systems[ship.system_id].name}"
+                    if self.hotseat:
+                        self.hotseat.record(self.turn+1, (ship.owner,), f"Arrived: {message}.")
                     if ship.owner == PLAYER:
                         arrivals.append(message)
                     else:
@@ -1991,6 +2008,8 @@ class GameState:
                 item_id = project.item_id
                 self._complete_ship(project, system.id, planet.owner)
                 message = f"{display_name(project.spec, planet.habitat)} on {planet.name}"
+                if self.hotseat:
+                    self.hotseat.record(self.turn+1, (planet.owner,), f"Completed {message}.")
                 if planet.owner == PLAYER:
                     completed.append(message)
                 else:
@@ -2096,7 +2115,7 @@ class GameState:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data, *, version=68):
+    def from_dict(cls, data, *, version=69):
         """Validate all values used by rendering; never execute save contents."""
         try:
             if not isinstance(data, dict):
@@ -2198,6 +2217,8 @@ class GameState:
                 game.victory_conditions = victory_rules.parse_conditions(data["victory_conditions"], legacy=version < 51 or (isinstance(data.get("result"), dict) and data["result"].get("condition") == "science"))
             else:
                 game.victory_conditions = victory_rules.LEGACY_CONDITIONS
+            if version >= 69 and data.get("hotseat") is not None:
+                game.hotseat = Hotseat.from_dict(data["hotseat"], game)
             if version < 48:
                 game.victory_conditions = tuple(c for c in game.victory_conditions if c != "race")
             game.resources = data["resources"] if version >= 27 else economy.STARTING_RESOURCES
@@ -2290,6 +2311,8 @@ class GameState:
                     raise ValueError("Invalid fog setting")
                 game.fog_of_war = data["fog_of_war"]
                 game.exploration = exploration_rules.ExplorationState.from_dict(data["exploration"], game, version=version)
+            if game.hotseat and (not game.fog_of_war or game.combat or game.council.pending):
+                raise ValueError("Invalid hot-seat campaign phase")
             # Older games retain the completely revealed map they started with.
             if version >= 25:
                 sensors.load(game, data)

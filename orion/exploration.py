@@ -247,9 +247,13 @@ def refresh(game, *, recover=False):
             observe(game, sid, owner)
         for sid in sorted(observed_systems(game, owner)):
             if game.fog_of_war or game.systems[sid].kind == black_holes.KIND:
-                if record_survey(game, sid, owner) and owner == "player":
+                if record_survey(game, sid, owner):
                     system = game.systems[sid]
-                    messages.append(f"Surveyed {system.name}: {system.planets} planets")
+                    message = f"Surveyed {system.name}: {system.planets} planets"
+                    if owner == "player":
+                        messages.append(message)
+                    if game.hotseat:
+                        game.hotseat.record(game.turn, (owner,), message)
     first_contact.refresh(game)
     encounters.observe(game)
     if not recover:
@@ -277,6 +281,8 @@ def refresh(game, *, recover=False):
         empire.research += definition.research
         game.exploration.discoveries.append(Discovery(ship.system_id, ship.owner, kind, game.turn))
         message = f"{game.systems[ship.system_id].name}: {definition.name} ({definition.reward})"
+        if game.hotseat:
+            game.hotseat.record(game.turn, (ship.owner,), message)
         if ship.owner == "player":
             messages.append(message)
         else:

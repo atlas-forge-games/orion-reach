@@ -222,20 +222,20 @@ def intercept(game):
     if game.combat or game.result:
         return False
     for guardian in game.guardians:
-        if (guardian.alive and combat.combat_fleet(game, guardian.system_id, "player") and
+        if (not game.hotseat and guardian.alive and combat.combat_fleet(game, guardian.system_id, "player") and
                 (not black_holes.at(game, guardian.system_id) or black_holes.can_explore(game))):
             combat.begin_guardian_combat(game, guardian.system_id, "player")
             return True
     for guardian in game.guardians:
-        for owner in game.opponents:
+        for owner in (game.owners if game.hotseat else game.opponents):
+            if game.result:
+                return False
             if not guardian.alive or not combat.combat_fleet(game, guardian.system_id, owner):
                 continue
             if black_holes.at(game, guardian.system_id) and not black_holes.can_explore(game, owner):
                 continue
             combat.begin_guardian_combat(game, guardian.system_id, owner)
-            combat.autoresolve(game)
-            if game.combat:
-                game.finish_combat()
+            combat.resolve_automatically(game)
     return False
 
 

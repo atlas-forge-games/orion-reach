@@ -487,7 +487,8 @@ def run_ai(game, owner=RIVAL, *, ground_reports=None):
     """Place orders before this turn's shared travel, production and income phase."""
     nature = personality(game, owner)
     from . import negotiations
-    negotiations.ai_orders(game, owner)
+    if not game.hotseat:
+        negotiations.ai_orders(game, owner)
     from . import accession
     accession.ai_orders(game, owner)
     from . import motherships, encounters

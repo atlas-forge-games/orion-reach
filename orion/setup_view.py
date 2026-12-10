@@ -39,6 +39,8 @@ def draw_race_select(app):
     if race.id != 'observer':
         from .environments import race_caption
         paragraph(surface, race_caption(race.id), (914, y+8), 436, 13, race.color, 19)
+    from . import hotseat_view
+    app.button("local_hotseat", "Local hot seat · 2 players", (64, 815, 410, 57), lambda: hotseat_view.setup(app))
     app.button("setup_next", "Continue → Galaxy options", (966, 815, 410, 57),
                lambda: app.go("setup"), "primary")
 

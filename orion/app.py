@@ -13,6 +13,7 @@ from .window_layout import interface_scale, reference_layout, view_profile
 from .audio import Audio
 from .branding import SPLASH_SECONDS, STUDIO_NAME, StudioBrand, draw_game_brand
 from . import GAME_TITLE, __version__
+from . import hotseat_view
 from .title_screen import draw_menu
 from .model import GALAXY_SIZES, PLAYER, RIVAL, RuleError, SaveError, new_game
 from .buildings import BUILDINGS
@@ -122,6 +123,7 @@ class App:
         self.running=True
         self.screen="menu" if capture or skip_intro else "splash"
         self.game=None
+        self.local_commands=None
         self.turn_busy=False
         self.turn_generation=0
         self.buttons=[]
@@ -214,6 +216,13 @@ class App:
         self.saved_until=self.time+3
 
     def go(self,screen, *, idle_prompt=False):
+        if self.game and self.game.hotseat:
+            if screen == "menu":
+                self.game.hotseat.waiting = True
+                self.local_commands = None
+                self.campaign_view = "hotseat_handoff"
+            if screen in GAME_SCREENS or screen in ("pause", "hotseat_play", "hotseat_handoff"):
+                screen = "hotseat_handoff" if self.game.hotseat.waiting or self.game.result else "hotseat_play"
         clear_gesture(self)
         self.surface_build_request=None
         self.surface_build_preview=None
@@ -1751,6 +1760,9 @@ class App:
         self.reset_fleet_view()
         self.reset_combat_view()
         self.reset_ground_view()
+        if self.game.hotseat:
+            hotseat_view.cover(self)
+            return
         self.go("galaxy")
         self.show_first_contact()
 
@@ -2523,6 +2535,8 @@ class App:
         if event.type==pg.QUIT:
             self.quit_request()
             return
+        if hotseat_view.handle_key(self, event):
+            return
         if self.screen=="splash" and not self.dialog:
             if event.type==pg.KEYDOWN:
                 if event.key==pg.K_F11:
@@ -2929,6 +2943,18 @@ class App:
     def draw_splash(self):
         self.brand.draw_splash(self.canvas,self.time-self.splash_started,self.settings["animated_background"])
 
+    def draw_hotseat_setup(self):
+        hotseat_view.draw_setup(self)
+
+    def draw_hotseat_handoff(self):
+        hotseat_view.draw_handoff(self)
+
+    def draw_hotseat_processing(self):
+        self.draw_turn_progress()
+
+    def draw_hotseat_play(self):
+        self.local_commands.draw()
+
     def draw_menu(self):
         draw_menu(self)
 
@@ -3002,6 +3028,8 @@ class App:
             state,meta=row["state"],row["meta"]
             self.button("load_"+str(i),"",r,lambda p=row["path"]:self.load_game(p))
             label="AUTOSAVE" if meta.get("autosave") else "MANUAL SAVE"
+            if state.hotseat:
+                label += "  ·  LOCAL HOT SEAT"
             text(self.canvas,label,(279,y+17),9,GOLD,"mono",1)
             text(self.canvas,shorten(state.empire_name,435,22),(279,y+39),22,INK)
             stamp=datetime.fromisoformat(meta["saved_at"]).astimezone().strftime("%d %b %Y  %H:%M")

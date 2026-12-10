@@ -1178,10 +1178,15 @@ def hostile_pairs(game):
     for system in game.systems:
         if alive_at(game, system.id):
             continue
-        for attacker in game.opponents:
+        paired = set()
+        for attacker in (game.owners if game.hotseat else game.opponents):
             for defender in game.opponents_at(system.id, attacker):
+                if (defender, attacker) in paired:
+                    continue
                 if (game.diplomacy_between(attacker, defender).relations < HOSTILE_BELOW
                         and engagement_error(game, system.id, attacker, defender) is None):
+                    if game.hotseat:
+                        paired.add((attacker, defender))
                     yield system.id, attacker, defender
 
 
@@ -1220,6 +1225,26 @@ def autoresolve(game):
     game.combat = None
 
 
+def resolve_automatically(game):
+    """Finish the encounter and deliver a private result to each participating seat."""
+    state = game.combat
+    autoresolve(game)
+    if game.combat:
+        game.finish_combat()
+    if not game.hotseat:
+        return
+    side, _, result = state.status.rpartition("_")
+    if result == "victory":
+        outcome = f"{game.empire_name_for(side)} won"
+    elif result == "retreat":
+        outcome = f"{game.empire_name_for(side)} retreated"
+    else:
+        outcome = "Fleets disengaged"
+    for owner in set(state.sides).intersection(game.hotseat.seats):
+        location = game.system_name(state.system_id, owner)
+        game.hotseat.record(game.turn, (owner,), f"Battle at {location} · {outcome}.")
+
+
 def intercept(game):
     if game.combat or game.result:
         return False
@@ -1229,9 +1254,9 @@ def intercept(game):
         if engagement_error(game, system_id, attacker, defender) is not None:
             continue
         begin_combat(game, system_id, attacker, defender)
-        if "player" in game.combat.sides:
+        if "player" in game.combat.sides and not game.hotseat:
             return True
-        autoresolve(game)
-        if game.combat:
-            game.finish_combat()
+        resolve_automatically(game)
+        if game.result:
+            break
     return False

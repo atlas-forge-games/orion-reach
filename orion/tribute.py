@@ -154,6 +154,8 @@ def ai_orders(game, owner):
         return
     candidates = []
     for target in game.owners:
+        if game.hotseat and target in game.hotseat.seats:
+            continue
         if target == owner or not first_contact.known(game, owner, target):
             continue
         if game.diplomacy_between(owner, target).relations > 0:

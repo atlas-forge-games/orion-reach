@@ -128,6 +128,8 @@ def report(game, owner, system_id, message):
     state.events.append(EncounterNews(state.next_event_id, game.turn, owner, system_id, message))
     state.next_event_id += 1
     state.events = state.events[-5000:]
+    if game.hotseat:
+        game.hotseat.record(game.turn, (owner,), message)
     if owner != "player":
         game.rival_event(message, turn=game.turn, owner=owner)
 
@@ -400,11 +402,11 @@ def intercept(game):
             if engagement_error(game, fleet.id, owner, intercept=True) is not None:
                 continue
             combat.begin_pirate_combat(game, fleet.id, owner, intercept=True)
-            if owner == "player":
+            if owner == "player" and not game.hotseat:
                 return True
-            combat.autoresolve(game)
-            if game.combat:
-                game.finish_combat()
+            combat.resolve_automatically(game)
+            if game.result:
+                return False
     return False
 
 

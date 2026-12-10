@@ -182,7 +182,7 @@ def ai_orders(game, owner):
     if game.turn < 6 or game.turn % 6 or game.strategy_error(owner):
         return
     candidates = []
-    for partner in game.opponents:
+    for partner in game.computer_owners:
         if partner == owner:
             continue
         for target in game.owners:

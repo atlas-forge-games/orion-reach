@@ -186,7 +186,7 @@ def ai_treaty_orders(game, owner):
     from .diplomatic_preferences import profile
     nature = profile(game, owner)
     offers = []
-    for other in game.opponents:
+    for other in game.computer_owners:
         if other == owner or not game.colony_systems(other) or not first_contact.known(game, owner, other):
             continue
         if any(game._empire(o).race_id == "skirr" for o in (owner, other)):

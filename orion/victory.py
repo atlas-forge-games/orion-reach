@@ -231,6 +231,8 @@ def record_ground_hostility(game, owner, defender, message):
     from .diplomacy import start_war
     start_war(game, owner, defender)
     state.record(game.turn, message)
+    if game.hotseat:
+        game.hotseat.record(game.turn, (owner, defender), message)
     for participant in (owner, defender):
         if participant != "player":
             game.rival_event(message, turn=game.turn, owner=participant)
@@ -270,6 +272,13 @@ def advance_gates(game, eligible):
 
 def current_result(game, *, check_bankruptcy=True):
     from . import treasury
+    if game.hotseat:
+        alive = [owner for owner in game.owners if colonies(game, owner) and not treasury.bankrupt(game, owner)]
+        if len(alive) <= 1:
+            return CampaignResult(alive[0] if alive else None, "conquest", game.turn)
+        if not any(owner in game.hotseat.seats for owner in alive):
+            return CampaignResult(None, "elimination", game.turn)
+        return None
     if check_bankruptcy and not game.is_observer and treasury.bankrupt(game):
         return CampaignResult(None, "bankruptcy", game.turn)
     if game.opponents:
