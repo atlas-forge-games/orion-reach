@@ -2,6 +2,7 @@
 
 import pygame as pg
 
+from . import hotseat_view
 from .model import GALAXY_SIZES
 from .empires import max_rivals
 from .race_art import draw_race_portrait
@@ -13,14 +14,17 @@ from .ui import GOLD, INK, MUTED, panel, paragraph, text
 
 def draw_race_select(app):
     surface = app.canvas
-    app.chrome("NEW EXPEDITION · 1 / 2", lambda: app.go("menu"))
-    text(surface, "Choose your civilization.", (64, 191), 42, INK, "title")
-    text(surface, f"{len(RACES)-1} civilizations to lead. Or choose The Observer and watch them play.", (66, 254), 15, MUTED)
+    second = app.local_setup and app.local_setup.picking_second
+    back = (lambda: hotseat_view.previous(app)) if second else (lambda: app.go("menu"))
+    app.chrome("NEW EXPEDITION · PLAYER 2" if second else "NEW EXPEDITION · 1 / 2", back)
+    text(surface, "Choose Player 2’s civilization." if second else "Choose your civilization.", (64, 191), 42, INK, "title")
+    text(surface, f"Player 1  ·  {RACES[app.local_setup.first].name}" if second else f"{len(RACES)-1} civilizations to lead. Or choose The Observer and watch them play.", (66, 254), 15, MUTED)
     for i, race in enumerate(RACES.values()):
         x, y = 64+(i % 3)*270, 290+(i // 3)*100
         selected = app.race_id == race.id
         rect = pg.Rect(x, y, 254, 92)
-        button = app.button("race_"+race.id, "", rect, lambda rid=race.id: app.choose_race(rid), "hotspot")
+        button = app.button("race_"+race.id, "", rect, lambda rid=race.id: app.choose_race(rid), "hotspot",
+                            enabled=not second or race.id not in (app.local_setup.first, "observer"))
         panel(surface, rect, (23, 37, 45) if selected or app.is_active(button) else (12, 23, 32),
               race.color if selected else (38, 57, 68))
         draw_race_portrait(surface, race.id, (x+10, y+10, 72, 72))
@@ -39,17 +43,22 @@ def draw_race_select(app):
     if race.id != 'observer':
         from .environments import race_caption
         paragraph(surface, race_caption(race.id), (914, y+8), 436, 13, race.color, 19)
-    from . import hotseat_view
-    app.button("local_hotseat", "Local hot seat · 2 players", (64, 815, 410, 57), lambda: hotseat_view.setup(app))
+    if second:
+        app.button("hotseat_first", "← Player 1", (64, 815, 410, 57), lambda: hotseat_view.previous(app))
+    else:
+        app.button("local_hotseat", "Local hot seat · 2 players", (64, 815, 410, 57),
+                   lambda: hotseat_view.setup(app), enabled=race.id != "observer")
     app.button("setup_next", "Continue → Galaxy options", (966, 815, 410, 57),
-               lambda: app.go("setup"), "primary")
+               lambda: hotseat_view.galaxy_options(app), "primary")
 
 
 def draw_setup(app):
     surface = app.canvas
     race = RACES[app.race_id]
     observer = race.id == "observer"
-    app.chrome("NEW EXPEDITION · 2 / 2", lambda: app.go("race_select"))
+    local = app.local_setup
+    back = (lambda: hotseat_view.previous(app)) if local else (lambda: app.go("race_select"))
+    app.chrome("NEW EXPEDITION · LOCAL HOT SEAT" if local else "NEW EXPEDITION · 2 / 2", back)
     text(surface, "Watch a galaxy unfold." if observer else "Chart your expedition.", (64, 191), 42, INK, "title")
     panel(surface, (64, 300, 338, 492), border=race.color)
     draw_race_portrait(surface, race.id, (115, 320, 236, 236))
@@ -61,8 +70,11 @@ def draw_setup(app):
         from .environments import NATIVE_HOMES
         environment = 'Mobile habitat' if race.id == 'wanderers' else NATIVE_HOMES.get(race.id, 'Terran')
         text(surface, f"Home environment: {environment}", (88, 708), 12, race.color)
-    app.button("setup_back", "← Change race", (86, 733, 294, 42), lambda: app.go("race_select"))
-    app.input_box("empire", "OBSERVATION NAME" if observer else "EMPIRE NAME", app.empire, (430, 325, 586, 55), "Your civilization")
+    app.button("setup_back", "← Change race", (86, 733, 294, 42), back)
+    app.input_box("empire", "PLAYER 1 EMPIRE" if local else "OBSERVATION NAME" if observer else "EMPIRE NAME",
+                  app.empire, (430, 325, 285 if local else 586, 55), "Your civilization")
+    if local:
+        app.input_box("second_empire", "PLAYER 2 EMPIRE", app.second_empire, (730, 325, 286, 55), "Your civilization")
     app.input_box("seed", "GALAXY SEED · OPTIONAL", app.seed, (1034, 325, 342, 55), "Random")
     text(surface, "GALAXY SIZE", (430, 443), 11, GOLD, "mono", 1)
     for i, (size, count) in enumerate(GALAXY_SIZES.items()):
@@ -70,15 +82,17 @@ def draw_setup(app):
         app.button("size_"+size, f"{size} · {count} systems", (x, 469, 306, 49), lambda s=size: app.choose_size(s))
         if app.size == size:
             pg.draw.line(surface, GOLD, (x, 518), (x+306, 518), 2)
-    app.button("fog_of_war", ("AI fog of war: " if observer else "Fog of war: ")+("ON" if app.fog_of_war else "OFF"),
+    app.button("fog_of_war", ("AI fog of war: " if observer else "Fog of war: ")+("ON" if (local.fog_of_war if local else app.fog_of_war) else "OFF"),
                (430, 534, 306, 43), app.toggle_fog_of_war)
     app.button("neutral_encounters", "Pirate encounters: "+("ON" if app.with_encounters else "OFF"),
                (750, 534, 306, 43), app.toggle_encounters)
-    text(surface, "COMPUTER EMPIRES" if observer else "NUMBER OF RIVALS", (430, 605), 11, GOLD, "mono", 1)
-    limit = max_rivals(race.id)
+    if local:
+        text(surface, "Automatic fleet battles", (1073, 548), 14, MUTED)
+    text(surface, "ADDITIONAL COMPUTER EMPIRES" if local else "COMPUTER EMPIRES" if observer else "NUMBER OF RIVALS", (430, 605), 11, GOLD, "mono", 1)
+    limit = max_rivals(race.id) - int(bool(local))
     for count in range(limit+1):
         x, width = (430, 72) if count == 0 else (510+(count-1)*46, 40)
-        app.button(f"rival_count_{count}", "Solo" if count == 0 else str(count),
+        app.button(f"rival_count_{count}", ("None" if local else "Solo") if count == 0 else str(count),
                    (x, 627, width, 43), lambda n=count: app.choose_rival_count(n), enabled=not observer or count >= 2)
         if app.rival_count == count:
             pg.draw.line(surface, GOLD, (x, 670), (x+width, 670), 2)
@@ -88,9 +102,10 @@ def draw_setup(app):
     text(surface, "All off = open-ended play", (1376, 721), 12, MUTED, right=True)
     for i, condition in enumerate(CONDITIONS):
         x = 430+i*240
-        enabled = condition in app.victory_conditions
-        app.button("victory_"+condition, f"{CONDITION_NAMES[condition]}: {'ON' if enabled else 'OFF'}",
-                   (x, 745, 226, 43), lambda c=condition: app.toggle_victory_condition(c))
+        enabled = condition in (local.conditions if local else app.victory_conditions)
+        label = "Galactic Council · solo" if local and condition == "council" else f"{CONDITION_NAMES[condition]}: {'ON' if enabled else 'OFF'}"
+        app.button("victory_"+condition, label,
+                   (x, 745, 226, 43), lambda c=condition: app.toggle_victory_condition(c), enabled=not local or condition != "council")
         if enabled:
             pg.draw.line(surface, GOLD, (x, 788), (x+226, 788), 2)
     app.button("launch", "Begin observation" if observer else "Begin expedition", (966, 831, 410, 48), app.start_game, "primary")

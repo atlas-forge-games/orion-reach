@@ -3,101 +3,115 @@ from dataclasses import dataclass
 
 import pygame as pg
 
-from . import hotseat
+from . import hotseat, hotseat_commands as commands
 from .branding import draw_game_brand
 from .empires import PLAYER, RIVAL
-from .model import GALAXY_SIZES, RuleError, SaveError
-from .race_art import draw_race_portrait
+from .model import RuleError, SaveError
 from .races import RACES
-from .ui import CYAN, GOLD, INK, MUTED, panel, paragraph, text
+from .ui import GOLD, INK, MUTED, panel, paragraph, text
 
 
 @dataclass
 class Setup:
-    first: str = "terran"
-    second: str = "skirr"
-    size: str = "Standard"
-    computers: int = 0
-
-    def change_race(self, field, direction):
-        other = self.second if field == "first" else self.first
-        choices = [rid for rid in RACES if rid != other]
-        current = choices.index(getattr(self, field))
-        setattr(self, field, choices[(current+direction) % len(choices)])
+    first: str
+    second: str
+    picking_second: bool = True
+    conditions: tuple = ("conquest",)
+    fog_of_war: bool = True
 
 
 def setup(app):
-    app.local_setup = Setup()
-    app.go("hotseat_setup")
+    first = app.race_id
+    second = "skirr" if first != "skirr" else "terran"
+    app.local_setup = Setup(first, second)
+    app.second_empire = RACES[second].default_empire
+    app.rival_count = 0
+    app.choose_race(second)
+    app.go("race_select")
 
 
-def draw_setup(app):
+def previous(app):
     options = app.local_setup
-    app.chrome("LOCAL HOT SEAT", lambda: app.go("race_select"))
-    text(app.canvas, "Two players, one galaxy", (64, 194), 40, INK, "title")
-    text(app.canvas, "Each player gives orders in private. The galaxy advances after both finish.",
-         (66, 252), 18, MUTED)
-    for index, field in enumerate(("first", "second")):
-        x = 64 + 665*index
-        race = RACES[getattr(options, field)]
-        panel(app.canvas, (x, 310, 646, 264))
-        draw_race_portrait(app.canvas, race.id, (x+24, 338, 132, 132))
-        text(app.canvas, f"PLAYER {index+1}", (x+180, 341), 14, GOLD, "mono")
-        text(app.canvas, race.name, (x+178, 379), 28, INK, "title")
-        paragraph(app.canvas, race.focus, (x+180, 428), 428, 17, MUTED, 23)
-        for j, (label, step) in enumerate((("← Previous", -1), ("Next →", 1))):
-            app.button(f"hs_{field}_{j}", label, (x+24+j*296, 495, 284, 54),
-                       lambda f=field, d=step: options.change_race(f, d))
-    text(app.canvas, "Galaxy size", (66, 603), 19, INK)
-    for i, size in enumerate(GALAXY_SIZES):
-        app.button("hs_size_"+size, size, (64+i*183, 642, 173, 52),
-                   lambda s=size: setattr(options, "size", s), "tab_active" if size == options.size else "tab")
-    text(app.canvas, "Additional computer empires", (745, 603), 19, INK)
-    maximum = len(RACES)-2
-    for i, step in enumerate((-1, 1)):
-        app.button(f"hs_ai_{i}", "−" if step < 0 else "+", (746+i*184, 642, 64, 52),
-                   lambda d=step: setattr(options, "computers", options.computers+d),
-                   enabled=0 <= options.computers+step <= maximum)
-    text(app.canvas, str(options.computers), (851, 656), 20, CYAN, "mono")
-    text(app.canvas, "Conquest victory  ·  Fog of war  ·  Automatic fleet battles", (66, 747), 17, MUTED)
-    app.button("hs_begin", "Begin hot-seat campaign", (930, 805, 446, 60), lambda: start(app), "primary")
+    if options.picking_second:
+        app.local_setup = None
+        app.choose_race(options.first)
+    else:
+        options.picking_second = True
+        app.choose_race(options.second)
+    app.go("race_select")
+
+
+def galaxy_options(app):
+    options = app.local_setup
+    if options:
+        if app.second_empire == RACES[options.second].default_empire:
+            app.second_empire = RACES[app.race_id].default_empire
+        options.second = app.race_id
+        options.picking_second = False
+        app.choose_race(options.first)
+    app.go("setup")
 
 
 def start(app):
     options = app.local_setup
     try:
-        game = hotseat.new_campaign(options.first, options.second, options.size, options.computers)
-    except (RuleError, SaveError) as error:
+        count = len(RACES)-2 if app.rival_count == "all" else app.rival_count
+        game = hotseat.new_campaign(options.first, options.second, app.size, count,
+                                    int(app.seed) if app.seed else None, first_name=app.empire,
+                                    second_name=app.second_empire, with_encounters=app.with_encounters,
+                                    victory_conditions=options.conditions, fog_of_war=options.fog_of_war)
+    except (ValueError, SaveError) as error:
         app.toast(str(error), True)
         return
+    app.local_setup = None
     app.game = game
-    app.reset_empire_view()
-    app.reset_fleet_view()
-    app.reset_combat_view()
-    app.reset_ground_view()
     cover(app)
     app.save_game(autosave=True)
 
 
-def cover(app):
-    """Drop all private hit targets and transient state before handing off."""
-    app.game.hotseat.waiting = True
-    app.local_commands = None
-    app.campaign_view = "hotseat_handoff"
+def clear_private_controls(app):
+    app.reset_empire_view()
+    app.reset_fleet_view()
+    app.reset_ground_view()
+    app.reset_combat_view()
+    app.design_campaign = None
+    app.new_design()
+    app.colony_slot = None
+    app.colony_build_page = app.colony_catalog_page = app.production_page = 0
+    app.catalog_page = app.ship_catalog_page = app.news_page = 0
+    app.rival_id = RIVAL
+    app.info_category, app.info_article = "basics", "welcome"
+    app.info_page = app.info_scroll = 0
     app.dialog = None
     app.notice, app.notice_error, app.notice_until, app.saved_until = "", False, 0, 0
+    app.technology_regions.clear()
+    app.module_regions.clear()
+    app.production_info_regions.clear()
     app.turn_generation += 1
+
+
+def lock(app):
+    app.game = commands.canonical(app.game)
+    app.game.hotseat.waiting = True
+    clear_private_controls(app)
+    app.campaign_view = "hotseat_handoff"
+
+
+def cover(app):
+    lock(app)
     app.go("hotseat_handoff")
 
 
 def reveal(app):
-    from .hotseat_commands import Commands
-    if app.screen != "hotseat_handoff" or app.game.result:
+    if app.screen != "hotseat_handoff" or app.game.result or not app.game.hotseat.waiting:
         return
     hotseat.ready(app.game)
-    app.local_commands = Commands(app)
+    if app.game.hotseat.active == RIVAL:
+        app.game = commands.other_perspective(app.game)
+    commands.select_saved_location(app.game)
     app.turn_generation += 1
-    app.go("hotseat_play")
+    app.go("galaxy")
+    app.show_first_contact()
 
 
 def draw_handoff(app):
@@ -107,9 +121,11 @@ def draw_handoff(app):
     if game.result:
         winner = game.result.winner
         text(app.canvas, "Campaign complete", (370, 371), 38, INK, "title")
-        message = (f"{game.empire_name_for(winner)} wins by conquest." if winner else
+        from .victory import CONDITION_NAMES
+        reason = CONDITION_NAMES.get(game.result.condition, game.result.condition)
+        message = (f"{game.empire_name_for(winner)} wins · {reason}." if winner else
                    "Both human civilizations have been eliminated." if game.result.condition == "elimination"
-                   else "No civilization survived.")
+                   else "The campaign ended in a draw.")
         paragraph(app.canvas, message, (372, 438), 700, 22, MUTED, 30)
     else:
         owner = game.hotseat.active
@@ -123,42 +139,41 @@ def draw_handoff(app):
 
 
 def finish(app):
-    if app.screen != "hotseat_play" or app.turn_busy or app.game.hotseat.waiting:
+    if app.turn_busy or app.game.hotseat.waiting:
         return
     owner = app.game.hotseat.active
     app.turn_busy = True
     try:
         if owner == RIVAL or RIVAL not in hotseat.living_seats(app.game):
-            # A large simulation can take time. Cover the outgoing player's map
-            # immediately, before the next person takes the keyboard.
+            # Present a fresh neutral frame before doing any work on a large galaxy.
             app.go("hotseat_processing")
             app.notice_error = False
             app.render()
             app.present()
-        app.game = hotseat.finish_seat(app.game, owner)
+        state = commands.canonical(app.game)
+        app.game = hotseat.finish_seat(state, owner)
         cover(app)
         app.save_game(autosave=True)
     except RuleError as error:
-        app.go("hotseat_play")
+        app.go("galaxy")
         app.toast(str(error), True)
     finally:
         app.turn_busy = False
+        app.pressed = None
+        app.render()
+        app.present()
+        pg.event.clear((pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEWHEEL))
 
 
 def handle_key(app, event):
-    if app.dialog or app.screen not in ("hotseat_play", "hotseat_handoff") or event.type != pg.KEYDOWN:
+    if app.dialog or app.screen != "hotseat_handoff" or event.type != pg.KEYDOWN:
         return False
     if getattr(event, "repeat", False) and event.key in (pg.K_e, pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
         return True
     if event.key == pg.K_F5:
         app.save_game()
-    elif event.key == pg.K_e and app.screen == "hotseat_play":
-        finish(app)
     elif event.key == pg.K_ESCAPE:
-        if app.screen == "hotseat_play":
-            cover(app)
-        else:
-            app.to_menu()
+        app.to_menu()
     else:
         return False
     return True

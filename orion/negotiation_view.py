@@ -47,7 +47,11 @@ def draw(app, owner):
     panel(surface, (194, 230, 514, 495))
     panel(surface, (726, 230, 520, 495))
     p = state.proposal
-    if p and p.expires_turn > game.turn:
+    if p and p.expires_turn > game.turn and p.sender == 'player':
+        text(surface, 'SENT PROPOSAL', (214, 248), 12, GOLD, 'mono')
+        paragraph(surface, rules.describe(game, p), (214, 283), 470, 20, INK, 29)
+        text(surface, f'Awaiting their reply before turn {p.expires_turn}.', (214, 414), 14, GOLD)
+    elif p and p.expires_turn > game.turn:
         text(surface, 'INCOMING PROPOSAL', (214, 248), 12, GOLD, 'mono')
         paragraph(surface, rules.describe(game, p), (214, 283), 470, 20, INK, 29)
         text(surface, f'Reply before turn {p.expires_turn} · {p.expires_turn-game.turn} turns left', (214, 414), 14, GOLD)
@@ -75,7 +79,7 @@ def draw(app, owner):
             error = rules.proposal_error(game, 'player', owner, 'peace', payment=payment)
             label = 'No reparations' if not i else f'Offer {payment} CR reparations'
             text(surface, label, (214, y), 18, INK)
-            text(surface, 'Will accept' if accepted and not error else 'Will decline' if not error else 'Unavailable',
+            text(surface, 'Unavailable' if error else 'Player decides' if game.human_controls(owner) else 'Will accept' if accepted else 'Will decline',
                  (214, y+34), 14, CYAN if accepted and not error else GOLD)
             app.button('dialog_peace_'+str(i), 'Propose', (545, y+25, 140, 38),
                        lambda value=payment: request_offer(app, owner, 'peace', payment=value),
@@ -99,7 +103,7 @@ def draw(app, owner):
                            'primary' if candidate == sid else 'ghost')
             report, accepted = rules.territorial_assessment(game, 'player', owner, sid)
             error = rules.proposal_error(game, 'player', owner, 'territory', system_id=sid)
-            paragraph(surface, error or ('Will accept this request.' if accepted else 'Will refuse; sending costs 3 relations.'),
+            paragraph(surface, error or ('The other player will decide.' if game.human_controls(owner) else 'Will accept this request.' if accepted else 'Will refuse; sending costs 3 relations.'),
                       (214, 560), 470, 14, GOLD if error or not accepted else CYAN, 22)
             app.button('dialog_request_territory', 'Request promise', (214, 643, 470, 44),
                        lambda: request_offer(app, owner, 'territory', system_id=sid), enabled=error is None)
@@ -148,6 +152,10 @@ def draw_reasons(app, owner):
                       (547, 275), 680, 20, MUTED, 32)
             return
         terms['system_id'] = sid
+    if game.human_controls(owner):
+        paragraph(surface, 'The other player reviews your proposal in Diplomacy and can accept or refuse it.',
+                  (547, 275), 680, 20, INK, 32)
+        return
     report, accepted = rules.assessment(game, 'player', owner, action, **terms)
     error = rules.proposal_error(game, 'player', owner, action, **terms)
     text(surface, labels[action], (547, 239), 26, INK, 'title')

@@ -342,6 +342,9 @@ def action_error(game, action, target="rival"):
         from .coalitions import treaty_conflict
         if treaty_conflict(game, 'player', target):
             return 'An active coalition opposes this empire. Leave that coalition first.'
+    if action in TREATIES and game.human_controls(target):
+        from .negotiations import proposal_error
+        return proposal_error(game, "player", target, action)
     if action.startswith("end_"):
         if not getattr(state, f"{action[4:]}_active"):
             return "This agreement is not active."
@@ -364,6 +367,9 @@ def take_action(game, action, target="rival"):
         start_war(game, "player", target)
         message = f"War declared on {rival.name}. All agreements ended; relations are now -100."
     elif action in TREATIES:
+        if game.human_controls(target):
+            from .negotiations import offer
+            return offer(game, "player", target, action)
         threshold = acceptance_threshold(game, action, target)
         state.offer_ready_turn = game.turn+OFFER_COOLDOWN
         title = TREATIES[action]
@@ -389,7 +395,7 @@ def take_action(game, action, target="rival"):
         title = TREATIES[action[4:]]
         message = f"{title} ended. Relations -{before-state.relations}; its benefits stop immediately."
     state.record(game.turn, message)
-    reply = diplomatic_reply(game, target, outcome)
+    reply = None if game.human_controls(target) else diplomatic_reply(game, target, outcome)
     if reply:
         state.record(game.turn, f'“{reply}”')
     from .coalitions import notify

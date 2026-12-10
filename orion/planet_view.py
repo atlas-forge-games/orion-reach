@@ -303,7 +303,7 @@ def construction_panel(app, game, system, planet, live):
         return
     owned = live and planet.owner == PLAYER
     queue = planet.construction_queue
-    visible = owned or game.is_observer or not live or planet.owner not in game.opponents
+    visible = owned or game.is_observer or planet.owner not in game.opponents or (not live and not game.hotseat)
     if planet.trade_goods and visible:
         text(surface, "Trade Goods", (1090, 91), 22, INK)
         project_art(surface, "trade_center", (1095, 122, 93, 85), habitat=planet.habitat)

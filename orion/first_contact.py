@@ -17,8 +17,13 @@ def known_opponents(game):
 def pending(game):
     if game.is_observer:
         return []
+    def acknowledged(owner):
+        if game.hotseat:
+            local = game.hotseat
+            return not game.fog_of_war or local.identity(owner) in local.seats[local.identity("player")].greeted
+        return game.diplomacy_between("player", owner).introduced
     return sorted((owner for owner in known_opponents(game)
-                   if not game.diplomacy_between("player", owner).introduced and game.colony_systems(owner)),
+                   if not acknowledged(owner) and game.colony_systems(owner)),
                   key=lambda owner: (game.diplomacy_between("player", owner).contact_turn, owner))
 
 
@@ -77,6 +82,11 @@ def refresh(game, *, historic=False, notify=True):
 def acknowledge(game, owner):
     if known(game, "player", owner):
         game.diplomacy_between("player", owner).introduced = True
+        if game.hotseat:
+            local = game.hotseat
+            greeted = local.seats[local.identity("player")].greeted
+            if local.identity(owner) not in greeted:
+                greeted.append(local.identity(owner))
 
 
 def migrate(game):

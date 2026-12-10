@@ -52,6 +52,12 @@ def entries(game):
         detail = f"{spec.reward} · {spec.description}"
         rows.append(NewsEntry(discovery.turn, discovery.system_id, None, "DISCOVERY",
                               spec.name, detail, index+1))
+    if game.hotseat:
+        seat = game.hotseat.seats[game.hotseat.identity("player")]
+        for index, line in enumerate(seat.history, 1):
+            stamp, _, message = line.partition("  ")
+            turn = int(stamp[1:]) if stamp[1:].isascii() and stamp[1:].isdigit() else game.turn
+            rows.append(NewsEntry(turn, None, None, "TURN REPORT", message or line, "", index))
     return sorted(rows, key=lambda n: (n.turn, n.order, n.system_id if n.system_id is not None else -1,
                                       n.planet_id if n.planet_id is not None else -1), reverse=True)
 
@@ -61,7 +67,8 @@ def unread_count(game, *, interrupting_only=False):
     discoveries = (0 if interrupting_only else
                    sum(d.owner == "player"
                        for d in game.exploration.discoveries[game.exploration.news_read:]))
-    return (tomb_worlds.unread_count(game)+sum(r.id > game.raid_news_read for r in raiding.news(game))+
+    private = game.hotseat.seats[game.hotseat.identity("player")].unread if game.hotseat and not interrupting_only else 0
+    return (private+tomb_worlds.unread_count(game)+sum(r.id > game.raid_news_read for r in raiding.news(game))+
             sum(r.observer == "player" and r.id > game.sensor_news_read for r in game.sensor_reports)+
             sum(e.id > game.observer_news_read for e in game.observer_events)+
             sum(e.id > game.council.news_read for e in game.council.events)+
@@ -75,6 +82,8 @@ def unread_count(game, *, interrupting_only=False):
 
 
 def mark_read(game):
+    if game.hotseat:
+        game.hotseat.seats[game.hotseat.identity("player")].unread = 0
     game.exploration.news_read = len(game.exploration.discoveries)
     game.encounters.news_read = game.encounters.next_event_id-1
     game.news_read_turn = game.turn

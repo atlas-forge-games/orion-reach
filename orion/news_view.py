@@ -11,9 +11,10 @@ def draw_news(app):
     app.chrome("TURN NEWS")
     if game.result:
         app.button("news_back", "← Campaign result · N", (64, 124, 280, 46), lambda: app.go("result"), "ghost")
-    if game.tribute_demands and not game.is_observer:
+    demands = game.incoming_tribute()
+    if demands and not game.is_observer:
         app.button('news_tribute', 'Answer tribute demand', (370, 124, 302, 46),
-                   lambda: app.show_diplomatic_affairs('tribute', game.tribute_demands[0].sender),
+                   lambda: app.show_diplomatic_affairs('tribute', demands[0].sender),
                    enabled=game.strategy_error('player') is None)
     from .negotiations import incoming
     offers = incoming(game) if not game.is_observer else []

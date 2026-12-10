@@ -84,7 +84,7 @@ def label_bands(game, system, selected=False, palette=DEFAULT_PALETTE, style="cl
         edges = [face.size(label[:offset])[0] for offset in offsets]
     else:
         edges = [i*width//count for i in range(count+1)]
-    return label, tuple((edges[i], edges[i+1], empire_color(owner, palette)) for i, owner in enumerate(owners))
+    return label, tuple((edges[i], edges[i+1], empire_color(owner, palette, game=game)) for i, owner in enumerate(owners))
 
 
 def draw_system_label(surface, game, system, pos, selected=False, palette=DEFAULT_PALETTE, style="classic"):

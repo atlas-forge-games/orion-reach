@@ -123,7 +123,7 @@ class App:
         self.running=True
         self.screen="menu" if capture or skip_intro else "splash"
         self.game=None
-        self.local_commands=None
+        self.local_setup=None
         self.turn_busy=False
         self.turn_generation=0
         self.buttons=[]
@@ -216,13 +216,17 @@ class App:
         self.saved_until=self.time+3
 
     def go(self,screen, *, idle_prompt=False):
+        if screen == "menu":
+            self.local_setup = None
         if self.game and self.game.hotseat:
             if screen == "menu":
-                self.game.hotseat.waiting = True
-                self.local_commands = None
-                self.campaign_view = "hotseat_handoff"
-            if screen in GAME_SCREENS or screen in ("pause", "hotseat_play", "hotseat_handoff"):
-                screen = "hotseat_handoff" if self.game.hotseat.waiting or self.game.result else "hotseat_play"
+                hotseat_view.lock(self)
+            elif self.game.hotseat.waiting and screen in (*GAME_SCREENS, "pause"):
+                screen = "hotseat_handoff"
+            elif screen in GAME_SCREENS and self.game.combat is not None:
+                from .combat import resolve_automatically
+                resolve_automatically(self.game)
+                screen = "system"
         clear_gesture(self)
         self.surface_build_request=None
         self.surface_build_preview=None
@@ -1564,7 +1568,7 @@ class App:
         self.save_preferences()
 
     def empire_color(self,owner):
-        return empire_color(owner,self.settings["galaxy_palette"])
+        return empire_color(owner,self.settings["galaxy_palette"],game=self.game)
 
     def set_galaxy_palette(self,palette):
         if palette not in PLAYER_PALETTES:
@@ -1621,6 +1625,8 @@ class App:
         pg.key.start_text_input()
 
     def start_game(self):
+        if self.local_setup:
+            return hotseat_view.start(self)
         try:
             self.game=new_game(self.empire,self.size,int(self.seed) if self.seed else None,
                                race_id=self.race_id,rival_count=self.rival_count,fog_of_war=self.fog_of_war,
@@ -1641,9 +1647,17 @@ class App:
         self.with_encounters=not self.with_encounters
 
     def toggle_fog_of_war(self):
-        self.fog_of_war=not self.fog_of_war
+        if self.local_setup:
+            self.local_setup.fog_of_war = not self.local_setup.fog_of_war
+        else:
+            self.fog_of_war=not self.fog_of_war
 
     def toggle_victory_condition(self,condition):
+        if self.local_setup:
+            if condition in ("conquest", "race"):
+                self.local_setup.conditions = tuple(c for c in ("conquest", "race")
+                    if (c in self.local_setup.conditions) != (c == condition))
+            return
         self.victory_conditions=tuple(c for c in CONDITIONS if (c in self.victory_conditions) != (c==condition))
         self.field=None
         pg.key.stop_text_input()
@@ -1785,12 +1799,16 @@ class App:
         if self.game.council.pending:
             self.go("council")
             return
-        if self.game.tribute_demands:
-            self.show_diplomatic_affairs('tribute', self.game.tribute_demands[0].sender)
+        demands = self.game.incoming_tribute()
+        if demands:
+            self.show_diplomatic_affairs('tribute', demands[0].sender)
             return
         location=(self.game.campaign_id,self.game.selected_system,self.game.selected_planet)
         if self.screen in ("planet","production","colony","shipyard") and self.idle_colony_review==location:
             self.default_idle_production(location)
+        if self.game.hotseat:
+            hotseat_view.finish(self)
+            return
         self.collect_idle_colonies()
         if self.prompt_idle_colony(force=True):
             return
@@ -2235,11 +2253,11 @@ class App:
             self.toast("No valid loadout fits this hull's slots.",True)
 
     def design_colony(self):
-        colonies=[(s,p) for s in self.game.systems for p in s.worlds if p.owner==PLAYER]
+        colonies=self.game.settlements(PLAYER)
         return next(((s,p) for s,p in colonies if (s.id,p.id)==self.design_location), colonies[0] if colonies else None)
 
     def cycle_design_colony(self,delta):
-        colonies=[(s.id,p.id) for s in self.game.systems for p in s.worlds if p.owner==PLAYER]
+        colonies=[(s.id,p.id) for s,p in self.game.settlements(PLAYER)]
         colony=self.design_colony()
         if colony:
             index=colonies.index((colony[0].id,colony[1].id))
@@ -2713,6 +2731,8 @@ class App:
                 self.go("galaxy")
             elif self.screen=="designer":
                 self.go(self.designer_return)
+            elif self.screen in ("race_select", "setup") and self.local_setup:
+                hotseat_view.previous(self)
             elif self.screen=="setup":
                 self.go("race_select")
             elif self.screen=="exploration":
@@ -2943,17 +2963,11 @@ class App:
     def draw_splash(self):
         self.brand.draw_splash(self.canvas,self.time-self.splash_started,self.settings["animated_background"])
 
-    def draw_hotseat_setup(self):
-        hotseat_view.draw_setup(self)
-
     def draw_hotseat_handoff(self):
         hotseat_view.draw_handoff(self)
 
     def draw_hotseat_processing(self):
         self.draw_turn_progress()
-
-    def draw_hotseat_play(self):
-        self.local_commands.draw()
 
     def draw_menu(self):
         draw_menu(self)
@@ -2983,7 +2997,9 @@ class App:
         pg.key.stop_text_input()
 
     def choose_race(self,race_id):
-        if self.empire==RACES[self.race_id].default_empire:
+        if self.local_setup and self.local_setup.picking_second and race_id in (self.local_setup.first, "observer"):
+            return
+        if not self.local_setup and self.empire==RACES[self.race_id].default_empire:
             self.empire=RACES[race_id].default_empire
         self.race_id=race_id
         if self.rival_count!="all":
@@ -3227,7 +3243,11 @@ class App:
         self.button("resume","Resume campaign",(left+46,top+147,430,58),self.resume,"primary")
         self.button("save","Save game",(left+46,top+220,430,54),self.save_game)
         self.button("settings","Settings",(left+46,top+286,430,54),lambda:self.show_settings("pause"))
-        self.button("main_menu","Return to main menu",(left+46,top+352,430,54),self.to_menu)
+        if self.game.hotseat:
+            self.button("main_menu","Main menu",(left+46,top+352,208,54),self.to_menu)
+            self.button("hotseat_cover","Cover screen",(left+266,top+352,210,54),lambda:hotseat_view.cover(self))
+        else:
+            self.button("main_menu","Return to main menu",(left+46,top+352,430,54),self.to_menu)
         self.button("quit","Quit game",(left+46,top+419,430,45),self.quit_request,"ghost")
 
     def draw_system(self):

@@ -346,6 +346,16 @@ class ShipDesign:
         return cls(identifier, name, data["kind"], tuple(data["modules"]), fit_version, tuple(tuple(p) for p in mounts), tuple(sorted(levels.items())))
 
 
+def parse_library(records, version):
+    if not isinstance(records, list) or len(records) > MAX_DESIGNS:
+        raise ValueError("Invalid design library")
+    designs = [ShipDesign.from_dict(row, version=version) for row in records]
+    if (any(d.id != f"design_{i}" for i, d in enumerate(designs, 1))
+            or len({d.name.casefold() for d in designs}) != len(designs)):
+        raise ValueError("Duplicate ship designs")
+    return designs
+
+
 def standard_design(kind):
     """A stock ship is an immutable preset using the ordinary designer rules."""
     if ship_scaling.ENABLED and kind in ship_scaling.STANDARD_LOADOUTS:

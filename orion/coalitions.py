@@ -16,10 +16,15 @@ class Dispatch:
 
 def notify(game, participants, message, *, quiet=False):
     """Publish only a decision involving the player or entirely known empires."""
+    def append(journal):
+        identifier = journal[-1].id+1 if journal else 1
+        journal.append(Dispatch(identifier, game.turn, message, quiet))
+        del journal[:-200]
+
     if game.is_observer or all(p == 'player' or first_contact.known(game, 'player', p) for p in participants):
-        identifier = game.diplomatic_news[-1].id+1 if game.diplomatic_news else 1
-        game.diplomatic_news.append(Dispatch(identifier, game.turn, message, quiet))
-        game.diplomatic_news[:] = game.diplomatic_news[-200:]
+        append(game.diplomatic_news)
+    if game.hotseat and all(p == 'rival' or first_contact.known(game, 'rival', p) for p in participants):
+        append(game.hotseat.other_dispatches)
 
 
 def agreements(game):
@@ -89,7 +94,7 @@ def war_participants(game, first, second, target):
         game.diplomacy_between(o, target).at_war for o in (first, second)) else []
 
 
-def form(game, proposer, partner, target, *, join_war=False):
+def form(game, proposer, partner, target, *, join_war=False, confirmed=False):
     from .model import RuleError
     from .diplomacy import OFFER_COOLDOWN, start_war
     error = proposal_error(game, proposer, partner, target)
@@ -98,13 +103,16 @@ def form(game, proposer, partner, target, *, join_war=False):
     joining = war_participants(game, proposer, partner, target)
     if joining and not join_war:
         raise RuleError('This agreement joins an existing war. Explicitly confirm joining that war.')
+    if not confirmed and game.human_controls(proposer) and game.human_controls(partner):
+        from .negotiations import offer
+        return offer(game, proposer, partner, 'coalition', target=target)
     state = game.diplomacy_between(proposer, partner)
     report, accepted = willingness(game, partner, proposer, target)
     # An AI proposer must find the agreement worthwhile too; never decide for the player.
     if proposer != 'player':
         accepted = accepted and willingness(game, proposer, partner, target)[1]
     state.offer_ready_turn = game.turn+OFFER_COOLDOWN
-    if not accepted:
+    if not accepted and not (game.human_controls(proposer) and game.human_controls(partner)):
         message = f'Coalition declined: shared danger and willingness of {ACCEPTANCE} are required (score {report.score}).'
         state.record(game.turn, message)
         return message
@@ -223,6 +231,12 @@ def load_news(game, data, version):
         return
     rows = data['diplomatic_news']
     read = data['diplomatic_news_read']
+    game.diplomatic_news = parse_dispatches(rows, read, game.turn, version)
+    game.diplomatic_news_read = read
+
+
+def parse_dispatches(rows, read, turn, version):
+    result = []
     if not isinstance(rows, list) or len(rows) > 200 or type(read) is not int or read < 0:
         raise ValueError('Invalid diplomatic dispatches')
     last = 0
@@ -232,13 +246,13 @@ def load_news(game, data, version):
         fields = {'id', 'turn', 'message', 'quiet'} if version >= 64 else {'id', 'turn', 'message'}
         if (not isinstance(row, dict) or set(row) != fields
                 or type(row['id']) is not int or row['id'] <= last
-                or type(row['turn']) is not int or not 1 <= row['turn'] <= game.turn
+                or type(row['turn']) is not int or not 1 <= row['turn'] <= turn
                 or not isinstance(row['message'], str) or not 0 < len(row['message']) <= 240
                 or not row['message'].isprintable()
                 or type(row.get('quiet', False)) is not bool):
             raise ValueError('Invalid diplomatic dispatch')
         last = row['id']
-        game.diplomatic_news.append(Dispatch(**row))
+        result.append(Dispatch(**row))
     if read > last:
         raise ValueError('Invalid diplomatic news cursor')
-    game.diplomatic_news_read = read
+    return result

@@ -118,7 +118,7 @@ def demand(game, sender, target, kind='money'):
     accepted = preferences.fear(game, target, sender).score >= FEAR_THRESHOLD
     game.tribute_ready[sender] = game.turn+COOLDOWN
     record_pressure(game, sender, target)
-    if target == 'player':
+    if game.human_controls(target):
         game.tribute_demands.append(request)
         message = f'{game.empire_name_for(sender)} demands {describe(request)}. Open Diplomacy to accept or refuse.'
         game.diplomacy_between(sender, target).record(game.turn, message)
@@ -135,7 +135,7 @@ def respond(game, sender, accept):
         raise RuleError('Choose accept or refuse.')
     if game.strategy_error('player'):
         raise RuleError(game.strategy_error('player'))
-    request = next((d for d in game.tribute_demands if d.sender == sender), None)
+    request = next((d for d in game.incoming_tribute() if d.sender == sender), None)
     if request is None:
         raise RuleError('This demand is no longer pending.')
     if accept:
@@ -154,8 +154,6 @@ def ai_orders(game, owner):
         return
     candidates = []
     for target in game.owners:
-        if game.hotseat and target in game.hotseat.seats:
-            continue
         if target == owner or not first_contact.known(game, owner, target):
             continue
         if game.diplomacy_between(owner, target).relations > 0:
@@ -178,18 +176,18 @@ def load(game, data, version):
     ready, demands = data['tribute_ready'], data['tribute_demands']
     if (not isinstance(ready, dict) or not set(ready) <= set(game.owners)
             or any(type(t) is not int or not 1 <= t <= game.turn+COOLDOWN for t in ready.values())
-            or not isinstance(demands, list) or len(demands) > len(game.opponents)):
+            or not isinstance(demands, list) or len(demands) > (len(game.owners) if game.hotseat else len(game.opponents))):
         raise ValueError('Invalid tribute cooldowns or demands')
     game.tribute_ready = ready.copy()
     senders = set()
     for row in demands:
         if (not isinstance(row, dict) or set(row) != {'sender', 'recipient', 'kind', 'amount', 'turn'}
-                or row['sender'] not in game.opponents or row['recipient'] != 'player' or game.is_observer
+                or row['sender'] not in game.owners or not game.human_controls(row['recipient']) or row['sender'] == row['recipient']
                 or row['sender'] in senders or row['kind'] not in ('money', 'population')
                 or type(row['turn']) is not int or not 1 <= row['turn'] <= game.turn
                 or ready.get(row['sender']) != row['turn']+COOLDOWN
                 or type(row['amount']) is not int or not 1 <= row['amount'] <= 1_000_000_000
-                or not first_contact.known(game, 'player', row['sender'])
+                or not first_contact.known(game, row['recipient'], row['sender'])
                 or (row['kind'] == 'population' and (row['amount'] != 1 or not raiding.is_varkesh(game, row['sender'])))):
             raise ValueError('Invalid pending tribute demand')
         senders.add(row['sender'])

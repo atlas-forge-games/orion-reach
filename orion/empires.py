@@ -22,8 +22,10 @@ def max_rivals(race_id):
     return MAX_RIVALS if race_id == "observer" else MAX_RIVALS-1
 
 
-def empire_color(owner, palette=DEFAULT_PALETTE):
+def empire_color(owner, palette=DEFAULT_PALETTE, *, game=None):
     """Resolve display colors without changing campaign state or global colors."""
+    if game is not None and game.hotseat:
+        owner = game.hotseat.identity(owner)
     if owner == "pirates":
         return (243, 132, 99)
     if owner == PLAYER:

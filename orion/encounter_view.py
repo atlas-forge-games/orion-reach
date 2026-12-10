@@ -24,12 +24,12 @@ def draw_pirate_badge(surface, center, size=20):
 def perform(app, action):
     try:
         action()
-        app.save_game(autosave=True)
         if app.game.combat:
             app.reset_combat_view()
             app.go("combat")
         else:
             app.toast("Scout search assigned. Keep the scout here for two turns.")
+        app.save_game(autosave=True)
     except RuleError as exc:
         app.toast(str(exc), True)
 

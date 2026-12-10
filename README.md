@@ -21,22 +21,22 @@ size and number of rivals, then choose **Begin expedition**.
 
 ## Local hot seat
 
-Choose **New Game → Local hot seat · 2 players**. Pick a different civilization
-for each player, a galaxy size, and up to 11 additional computer empires. This
-mode uses fog of war, conquest victory, and automatic fleet battles.
-The Wanderers live on motherships and cannot occupy enemy planets. Their
-victory for discovering every forgotten hyperlane is available in solo campaigns.
+Choose **New Game**, select the first civilization, and click **Local hot seat ·
+2 players**. Choose the second civilization on the same selection screen. In
+**Galaxy options**, name both empires and choose up to 11 additional computer
+empires. Fog of war and conquest are on by default. You can also enable
+civilization-specific victories. Fleet battles resolve automatically.
 
-Each player selects **Ready** to reveal their own map. Use **Fleets** to select
-ships and plot a course, **Colonies** to assign workers or queue production,
-and **Research** to choose a project. New warships are automatically fitted with
-equipment their empire has researched. The selected system also has controls for
-scout searches and fleet engagements. Select a world to settle it or land troops.
+Each player uses the standard galaxy map, planet and colony screens, research
+tree, fleet controls, diplomacy, and ship designer. Each empire has its own
+blueprints, reports, and surveyed systems. A treaty offer to the other player
+appears in their **Diplomacy** screen and **Turn news**, where they can reply.
 
-**End turn** covers the screen for the next player. After both players finish,
-the computer empires act and the galaxy advances one turn. **Turn reports** are
-private to each seat. You can save during either player's orders or at the handoff.
-Loading a save always opens the cover screen for the correct player.
+Player 1 presses **End turn** and passes the computer. Player 2 presses
+**Ready**, gives orders for the same year, and presses **End turn**. The computer
+empires then act and the galaxy advances one year. To step away mid-turn, use
+**Menu → Cover screen**. **F5** saves during play or at a handoff. Loading a
+campaign opens the handoff for the player whose turn it is.
 
 ## Playing a solo campaign
 

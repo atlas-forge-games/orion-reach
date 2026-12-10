@@ -81,12 +81,13 @@ def draw_treaty(app, owner, state, action, x, y):
     reason = game.diplomacy_error(command, owner)
     caption = ("Part of your friendship declaration" if included else
                f"Active · End: -{personality(game, owner).breach} relations" if active else
+               "The other player decides" if game.human_controls(owner) else
                f"Accepted at {threshold:+} · Current {state.relations:+}")
     text(surface, shorten(caption, 220, 11), (x+18, y+88), 11, MUTED)
     from .negotiation_view import open_panel
     app.button('diplomacy_why_'+action, 'Why?', (x+241, y+86, 65, 31),
                lambda: open_panel(app, owner, reasons=True, action=action), 'ghost')
-    hint = reason or ("" if active else "Will accept" if state.relations >= threshold else "Will decline")
+    hint = reason or ("" if active or game.human_controls(owner) else "Will accept" if state.relations >= threshold else "Will decline")
     text(surface, shorten(hint, 278, 10), (x+18, y+111), 10, FAINT)
     app.button(f"diplomacy_{command}", "Included" if included else "End pact" if active else "Propose",
                (x+315, y+90, 132, 29), lambda a=command: app.diplomatic_action(a), enabled=reason is None)

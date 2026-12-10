@@ -274,14 +274,13 @@ def current_result(game, *, check_bankruptcy=True):
     from . import treasury
     if game.hotseat:
         alive = [owner for owner in game.owners if colonies(game, owner) and not treasury.bankrupt(game, owner)]
-        if len(alive) <= 1:
+        if "conquest" in game.victory_conditions and len(alive) <= 1:
             return CampaignResult(alive[0] if alive else None, "conquest", game.turn)
         if not any(owner in game.hotseat.seats for owner in alive):
             return CampaignResult(None, "elimination", game.turn)
-        return None
-    if check_bankruptcy and not game.is_observer and treasury.bankrupt(game):
+    elif check_bankruptcy and not game.is_observer and treasury.bankrupt(game):
         return CampaignResult(None, "bankruptcy", game.turn)
-    if game.opponents:
+    if game.opponents and not game.hotseat:
         alive = [owner for owner in game.owners if colonies(game, owner)]
         if "conquest" in game.victory_conditions and len(alive) < 2:
             return CampaignResult(alive[0] if alive else None, "conquest", game.turn)

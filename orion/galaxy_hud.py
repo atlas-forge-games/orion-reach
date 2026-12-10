@@ -148,5 +148,7 @@ def draw_galaxy_commands(app, *, compact=False):
     if not compact and app.galaxy_layout.galaxy_link is None:
         end = app.galaxy_layout.end_turn
         subtitle = f"Turn {game.turn+1} · Year {game.year+1}" if end.w >= 225 else ""
+        if end.w >= 225 and game.hotseat and game.hotseat.active == "player" and game.colony_systems("rival"):
+            subtitle = "Pass to Player 2"
         app.button("end_turn", "End turn", end, app.advance_turn, "command_primary",
                    subtitle=subtitle, icon="turn" if end.w >= 220 else "", shortcut="E" if end.w >= 157 else "")

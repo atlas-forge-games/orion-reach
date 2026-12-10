@@ -109,18 +109,23 @@ def draw_coalitions(app, owner):
     for i, other in enumerate(page_rows(app, options, 5, "coalition_targets", (196, 529, 330, 36), state=app.dialog)):
         app.button('dialog_target_'+other, shorten(game.empire_name_for(other), 290, 15), (196, 274+i*49, 330, 40),
                    lambda o=other: app.dialog.update(coalition_choice=o), 'primary' if other == target else 'ghost')
-    report, accepted = coalitions.willingness(game, owner, 'player', target)
     error = coalitions.proposal_error(game, 'player', owner, target)
     text(surface, shorten('Against '+game.empire_name_for(target), 460, 15), (566, 239), 15, INK)
-    text(surface, 'WILL ACCEPT' if accepted and not error else 'NOT READY TO AGREE', (1246, 239), 13,
-         CYAN if accepted and not error else GOLD, 'mono', right=True)
-    text(surface, f'Willingness {report.score:+} / requires {coalitions.ACCEPTANCE}', (566, 274), 22, INK)
-    for i, (label, value) in enumerate(report.reasons):
-        y = 319+i*28
-        text(surface, label, (566, y), 15, MUTED)
-        text(surface, f'{value:+}', (1238, y), 16, CYAN if value >= 0 else RED, 'mono', right=True)
-    mine, theirs = (preferences.threat(game, o, target).score for o in ('player', owner))
-    text(surface, f'Threat assessments: you {mine} · partner {theirs} · each needs {coalitions.MIN_THREAT}', (566, 533), 14, GOLD)
+    if game.human_controls(owner):
+        text(surface, 'PLAYER DECIDES', (1246, 239), 13, CYAN, 'mono', right=True)
+        paragraph(surface, 'The other player can accept or decline in Diplomacy on their turn.',
+                  (566, 274), 660, 19, INK, 28)
+    else:
+        report, accepted = coalitions.willingness(game, owner, 'player', target)
+        text(surface, 'WILL ACCEPT' if accepted and not error else 'NOT READY TO AGREE', (1246, 239), 13,
+             CYAN if accepted and not error else GOLD, 'mono', right=True)
+        text(surface, f'Willingness {report.score:+} / requires {coalitions.ACCEPTANCE}', (566, 274), 22, INK)
+        for i, (label, value) in enumerate(report.reasons):
+            y = 319+i*28
+            text(surface, label, (566, y), 15, MUTED)
+            text(surface, f'{value:+}', (1238, y), 16, CYAN if value >= 0 else RED, 'mono', right=True)
+        mine, theirs = (preferences.threat(game, o, target).score for o in ('player', owner))
+        text(surface, f'Threat assessments: you {mine} · partner {theirs} · each needs {coalitions.MIN_THREAT}', (566, 533), 14, GOLD)
     reasons = preferences.threat(game, 'player', target).reasons
     detail = 'Your concerns: '+('; '.join(f'{label} +{value}' for label, value in reasons if value) or 'none confirmed')+'.'
     paragraph(surface, detail, (196, 581), 1040, 13, MUTED, 20)
@@ -138,7 +143,8 @@ def draw_tribute(app, owner):
     report = preferences.fear(game, owner, 'player')
     text(surface, 'THEIR FEAR OF YOU', (196, 240), 12, GOLD, 'mono')
     text(surface, f'{report.score} / 100', (196, 272), 34, CYAN if report.score >= tribute.FEAR_THRESHOLD else INK, 'title')
-    text(surface, f'AI accepts affordable demands at fear {tribute.FEAR_THRESHOLD}.', (196, 324), 14, MUTED)
+    text(surface, 'The other player answers on their turn.' if game.human_controls(owner) else
+         f'AI accepts affordable demands at fear {tribute.FEAR_THRESHOLD}.', (196, 324), 14, MUTED)
     for i, (label, value) in enumerate(report.reasons):
         text(surface, label.replace('your colonies', 'their colonies'), (196, 365+i*32), 14, MUTED)
         text(surface, f'{value:+}', (650, 365+i*32), 15, GOLD, 'mono', right=True)
@@ -147,7 +153,7 @@ def draw_tribute(app, owner):
     ready = game.tribute_ready.get('player', 1)
     text(surface, f'Your next demand: turn {ready}' if ready > game.turn else 'Your tribute demand is ready.', (196, 660), 17, CYAN)
     paragraph(surface, f'{tribute.COOLDOWN} turns between demands, across all targets and tribute types.', (196, 695), 480, 12, MUTED, 18)
-    pending = next((d for d in game.tribute_demands if d.sender == owner), None)
+    pending = next((d for d in game.incoming_tribute() if d.sender == owner), None)
     if pending:
         panel(surface, (707, 239, 539, 467), border=RED)
         text(surface, 'THEY DEMAND TRIBUTE FROM YOU', (728, 263), 12, RED, 'mono')

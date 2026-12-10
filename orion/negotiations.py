@@ -217,7 +217,7 @@ def apply_agreement(game, sender, recipient, kind, *, system_id=None, target=Non
     state = game.diplomacy_between(sender, recipient)
     if kind == 'coalition':
         a, b = ('player', sender) if recipient == 'player' else (sender, recipient)
-        return coalitions.form(game, a, b, target, join_war=True)
+        return coalitions.form(game, a, b, target, join_war=True, confirmed=True)
     if kind in diplomacy.TREATIES:
         setattr(state, kind+'_active', True)
         if kind == 'friendship':
@@ -250,7 +250,7 @@ def offer(game, sender, recipient, kind, *, system_id=None, target=None, payment
     if error := proposal_error(game, sender, recipient, kind, **terms):
         raise RuleError(error)
     state = game.diplomacy_between(sender, recipient)
-    if recipient == 'player':
+    if game.human_controls(recipient):
         if game.turn < state.initiative_ready_turn:
             raise RuleError('This empire is waiting before approaching you again.')
         state.proposal = Proposal(sender, recipient, kind, game.turn, game.turn+PROPOSAL_TURNS, **terms)
@@ -286,7 +286,9 @@ def respond(game, sender, accept, *, created_turn=None):
             raise RuleError(error)
         # Recheck the AI's commitment if the strategic situation changed.
         # Territorial demands ask for a human choice, not a human AI score.
-        if p.kind in diplomacy.TREATIES:
+        if game.human_controls(sender):
+            willing = True
+        elif p.kind in diplomacy.TREATIES:
             willing = treaty_assessment(game, p.kind, sender, 'player')[1]
         elif p.kind == 'coalition':
             willing = coalitions.willingness(game, sender, 'player', p.target)[1]
@@ -347,41 +349,49 @@ def ai_orders(game, owner):
     """At most one new human-facing proposal per turn, with three pending total."""
     if game.is_observer or game.strategy_error(owner) or game.turn < 4 or game.turn % 4:
         return
-    if not first_contact.known(game, owner, 'player'):
+    recipients = ('player', 'rival') if game.hotseat else ('player',)
+    if game.hotseat and game.turn // 4 % 2:
+        recipients = recipients[::-1]
+    for recipient in recipients:
+        propose_to_human(game, owner, recipient)
+
+
+def propose_to_human(game, owner, recipient):
+    if not first_contact.known(game, owner, recipient):
         return
-    state = game.diplomacy_between(owner, 'player')
+    state = game.diplomacy_between(owner, recipient)
     if (state.proposal or game.turn < state.initiative_ready_turn
-            or game.turn < state.contact_turn+3 or len(incoming(game)) >= 3
+            or game.turn < state.contact_turn+3 or len(incoming(game, recipient)) >= 3
             or any(s.proposal and s.proposal.created_turn == game.turn for _, _, s in pairs(game))):
         return
     candidates = []
     if state.at_war:
-        if peace_assessment(game, owner, 'player')[1]:
+        if peace_assessment(game, owner, recipient)[1]:
             candidates.append((1000, 'peace', {}))
     else:
         nature = preferences.profile(game, owner)
         for target in game.owners:
-            if target in (owner, 'player'):
+            if target in (owner, recipient):
                 continue
-            if not coalitions.proposal_error(game, 'player', owner, target):
-                report, yes = coalitions.willingness(game, owner, 'player', target)
+            if not coalitions.proposal_error(game, recipient, owner, target):
+                report, yes = coalitions.willingness(game, owner, recipient, target)
                 if yes:
                     candidates.append((500+report.score, 'coalition', {'target': target}))
-        for sid in territorial_candidates(game, owner, 'player'):
+        for sid in territorial_candidates(game, owner, recipient):
             # Only a visible colony expedition can trigger a territorial demand.
             # A hidden destination is never read, even for a visible ship.
-            if any(s.owner == 'player' and s.kind == 'colony_ship' and not s.in_transit and s.system_id == sid
+            if any(s.owner == recipient and s.kind == 'colony_ship' and not s.in_transit and s.system_id == sid
                    for s in game.visible_ships(owner)):
                 candidates.append((300+nature.frontier, 'territory', {'system_id': sid}))
                 break
         for action, priority in (('trade', nature.trade), ('research', nature.research),
                                  ('friendship', nature.friendship), ('non_aggression', nature.friendship)):
-            if priority and treaty_assessment(game, action, owner, 'player')[1]:
-                if action != 'trade' or diplomacy.trade_income(game, owner, 'player'):
+            if priority and treaty_assessment(game, action, owner, recipient)[1]:
+                if action != 'trade' or diplomacy.trade_income(game, owner, recipient):
                     candidates.append((priority*10+(2 if action == 'friendship' else 0), action, {}))
     for _, kind, terms in sorted(candidates, key=lambda row: -row[0]):
-        if not proposal_error(game, owner, 'player', kind, **terms):
-            offer(game, owner, 'player', kind, **terms)
+        if not proposal_error(game, owner, recipient, kind, **terms):
+            offer(game, owner, recipient, kind, **terms)
             return
 
 
@@ -440,7 +450,7 @@ def validate(game):
             raise ValueError('Promise history names a nonparticipant')
         p = state.proposal
         if p:
-            if ({p.sender, p.recipient} != {a, b} or p.recipient != 'player'
+            if ({p.sender, p.recipient} != {a, b} or not game.human_controls(p.recipient)
                     or not first_contact.known(game, a, b)
                     or p.system_id is not None and p.system_id >= len(game.systems)
                     or p.target is not None and (p.target not in game.owners or p.target in (a, b)

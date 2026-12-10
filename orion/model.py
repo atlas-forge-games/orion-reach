@@ -12,7 +12,7 @@ from .frame_cache import cached_in_frame
 
 from .buildings import BUILDINGS, BUILDING_SLOTS, MINERAL_WEIGHTS
 from .habitat_modules import display_name
-from .designs import HULLS, MAX_DESIGNS, ARSENAL_TECHNOLOGIES, ShipDesign, loadout_error
+from .designs import HULLS, MAX_DESIGNS, ARSENAL_TECHNOLOGIES, ShipDesign, loadout_error, parse_library
 from .production import ASCENSION_GATE, LEGACY_SHIP_SPEED, MAX_QUEUE, PROJECTS, SHIP_TYPES, TRADE_GOODS, distance_ly, travel_turns
 from . import production as production_balance
 from . import combat as combat_rules
@@ -794,6 +794,9 @@ class GameState:
     legacy: race_victory.LegacyState = field(default_factory=race_victory.LegacyState)
     hotseat: Hotseat | None = None
 
+    def human_controls(self, owner):
+        return not self.is_observer and (owner == PLAYER or bool(self.hotseat and owner == RIVAL))
+
     @property
     def computer_owners(self):
         return tuple(owner for owner in self.opponents if not self.hotseat or owner not in self.hotseat.seats)
@@ -843,8 +846,9 @@ class GameState:
                     state = self.diplomacy_between(owner, enemy)
                     state.end_agreements()
 
-    def design_for(self, identifier):
-        return next((d for d in self.designs if d.id == identifier), None)
+    def design_for(self, identifier, owner=PLAYER):
+        designs = self.designs if owner == PLAYER else self.hotseat.other_designs if self.hotseat and owner == RIVAL else ()
+        return next((d for d in designs if d.id == identifier), None)
 
     def save_design(self, name, kind, modules, identifier=None, *, mounts=None):
         self._require_strategy(PLAYER)
@@ -876,9 +880,9 @@ class GameState:
     def production_design(self, identifier, owner=PLAYER):
         from .improvements import improve_design
         state = self.research_state(owner)
-        if owner == PLAYER and not self.hotseat:
+        if owner == PLAYER or self.hotseat and owner == RIVAL:
             from .designs import standard_design
-            return improve_design(self.design_for(identifier) or standard_design(identifier), state.improvements)
+            return improve_design(self.design_for(identifier, owner) or standard_design(identifier), state.improvements)
         if identifier in HULLS:
             from .auto_designs import auto_design
             return improve_design(auto_design(identifier, tuple(sorted(state.completed)), state.legacy_starships), state.improvements)
@@ -946,10 +950,14 @@ class GameState:
     def council_ruling(self, accept):
         council_rules.accept_ruling(self, accept)
 
-    def headquarters(self, owner=PLAYER):
+    def home_location(self, owner=PLAYER):
+        if owner == PLAYER:
+            return getattr(self, '_view_home', (0, player_home_planet_id(self.systems[0])))
         empire = self._empire(owner)
-        preferred = ((0, player_home_planet_id(self.systems[0])) if owner == PLAYER
-                     else (empire.home_system, empire.home_planet))
+        return empire.home_system, empire.home_planet
+
+    def headquarters(self, owner=PLAYER):
+        preferred = self.home_location(owner)
         rows = victory_rules.colonies(self, owner)
         return next((row for row in rows if (row[0].id, row[1].id) == preferred), rows[0] if rows else None)
 
@@ -1358,6 +1366,9 @@ class GameState:
     def starting_colonists(self, owner=PLAYER):
         return production_balance.STARTING_COLONISTS+self.bonuses_for(owner).get("colonists", 0)
 
+    def incoming_tribute(self):
+        return [d for d in self.tribute_demands if d.recipient == PLAYER]
+
     def diplomacy_error(self, action, target=RIVAL):
         return action_error(self, action, target)
 
@@ -1555,7 +1566,7 @@ class GameState:
             return None
         if item_id in BUILDINGS:
             return self.build_error(system_id, planet_id, item_id, owner=owner)
-        if item_id in SHIP_TYPES or self.design_for(item_id):
+        if item_id in SHIP_TYPES or self.design_for(item_id, owner):
             return self.ship_build_error(system_id, planet_id, item_id, owner=owner)
         if item_id == ASCENSION_GATE.id:
             return self.gate_error(system_id, planet_id, owner=owner)
@@ -1577,7 +1588,7 @@ class GameState:
             self.set_trade_goods(system_id, planet_id, owner=owner)
         elif item_id in BUILDINGS:
             self.queue_building(system_id, planet_id, item_id, owner=owner)
-        elif item_id in SHIP_TYPES or self.design_for(item_id):
+        elif item_id in SHIP_TYPES or self.design_for(item_id, owner):
             self.queue_ship(system_id, planet_id, item_id, owner=owner)
         else:
             self.queue_gate(system_id, planet_id, owner=owner)
@@ -1651,7 +1662,7 @@ class GameState:
         if self.strategy_error(owner):
             return self.strategy_error(owner)
         planet = self.planet_at(system_id, planet_id)
-        design = self.design_for(kind) if isinstance(kind, str) and owner == PLAYER else None
+        design = self.design_for(kind, owner) if isinstance(kind, str) else None
         if not isinstance(kind, str) or (kind not in SHIP_TYPES and design is None):
             return "Unknown ship type."
         if design is None and kind in SHIP_TYPES:
@@ -1926,7 +1937,7 @@ class GameState:
         from . import negotiations
         negotiations.advance(self)
         tribute.normalize(self)
-        if self.tribute_demands:
+        if self.tribute_demands and not self.hotseat:
             raise RuleError('Accept or refuse pending tribute demands in Diplomacy before ending the turn.')
         exploration_rules.refresh(self)
         if monster_rules.intercept(self):
@@ -2110,12 +2121,17 @@ class GameState:
                           [discovered.name] if discovered else [], alerts, exploration, population, ground_battles, resource_rates.get(PLAYER, 0))
 
     def to_dict(self):
+        if self.hotseat:
+            from .hotseat_commands import canonical
+            game = canonical(self)
+            if game is not self:
+                return game.to_dict()
         species.normalize(self)
         race_victory.normalize(self)
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data, *, version=69):
+    def from_dict(cls, data, *, version=70):
         """Validate all values used by rendering; never execute save contents."""
         try:
             if not isinstance(data, dict):
@@ -2218,7 +2234,7 @@ class GameState:
             else:
                 game.victory_conditions = victory_rules.LEGACY_CONDITIONS
             if version >= 69 and data.get("hotseat") is not None:
-                game.hotseat = Hotseat.from_dict(data["hotseat"], game)
+                game.hotseat = Hotseat.from_dict(data["hotseat"], game, version)
             if version < 48:
                 game.victory_conditions = tuple(c for c in game.victory_conditions if c != "race")
             game.resources = data["resources"] if version >= 27 else economy.STARTING_RESOURCES
@@ -2258,12 +2274,7 @@ class GameState:
             if version >= 23:
                 raid_rules.load_state(game, data)
             if version >= 18:
-                if not isinstance(data["designs"], list) or len(data["designs"]) > MAX_DESIGNS:
-                    raise ValueError("Invalid design library")
-                game.designs = [ShipDesign.from_dict(d, version=version) for d in data["designs"]]
-                if ([d.id for d in game.designs] != [f"design_{i+1}" for i in range(len(game.designs))]
-                        or len({d.name.casefold() for d in game.designs}) != len(game.designs)):
-                    raise ValueError("Duplicate ship designs")
+                game.designs = parse_library(data["designs"], version)
                 # ShipDesign.from_dict validates the planned library's structure.
                 # Only actual ships and orders must already have researched equipment.
                 # Occupation preserves paid ship orders and their immutable
@@ -2311,7 +2322,7 @@ class GameState:
                     raise ValueError("Invalid fog setting")
                 game.fog_of_war = data["fog_of_war"]
                 game.exploration = exploration_rules.ExplorationState.from_dict(data["exploration"], game, version=version)
-            if game.hotseat and (not game.fog_of_war or game.combat or game.council.pending):
+            if game.hotseat and (game.combat or game.council.pending or version == 69 and not game.fog_of_war):
                 raise ValueError("Invalid hot-seat campaign phase")
             # Older games retain the completely revealed map they started with.
             if version >= 25:
@@ -2339,6 +2350,8 @@ class GameState:
             from . import statistics as statistics_rules
             statistics_rules.load(game, data, version)
             specialist_rules.load(game, data, version)
+            if game.hotseat:
+                game.hotseat.validate_news(game)
             if version < 45:
                 if game.combat is not None:
                     game.wanderer_migration_pending = any(motherships.is_wanderer(game, o) for o in game.owners)
