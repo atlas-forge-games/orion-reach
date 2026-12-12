@@ -316,7 +316,7 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(self.app.screen,"galaxy")
         self.click("open_system")
         self.assertEqual(self.app.screen,"system")
-        center=system_layout(self.app.game.systems[0].worlds)[2][1]
+        center=system_layout(self.app.game.systems[0].worlds, area=self.app.solar_layout.worlds)[2][1]
         self.click_position(center)
         self.assertEqual(self.app.screen,"planet")
         self.assertEqual(self.app.game.selected_planet,2)
@@ -380,13 +380,16 @@ class InterfaceTests(unittest.TestCase):
         system.planets=8
         system.worlds=generate_planets(system,7)
         self.app.open_system(1)
-        layout=system_layout(system.worlds)
+        self.app.render()
+        area = self.app.solar_layout.worlds
+        layout=system_layout(system.worlds, area=area)
         for i,(world,center,diameter,rect) in enumerate(layout):
-            self.assertTrue(pg.Rect(64,308,1312,311).contains(rect))
+            self.assertTrue(area.contains(rect))
             for other in layout[i+1:]:
                 self.assertFalse(rect.colliderect(other[3]))
             self.app.go("system")
             self.app.render()
+            self.assertEqual(next(b.rect for b in self.app.buttons if b.key == f"world_{world.id}"), rect)
             self.click_position(center)
             self.assertEqual(self.app.game.selected_planet,world.id)
             self.assertEqual(self.app.screen,"planet")

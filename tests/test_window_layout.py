@@ -85,7 +85,8 @@ class WindowLayoutTests(unittest.TestCase):
                 self.assertEqual((structures.icon, search.icon), ('megastructures', 'encounters'))
                 self.assertEqual(left.top, right.top)
                 self.assertLess(left.right, right.left)
-                self.assertGreater(left.top, app.canvas.rect(buttons['open_objectives'].rect).bottom)
+                self.assertGreater(left.top, app.canvas.rect(buttons['open_research'].rect).bottom)
+                self.assertLess(left.bottom, app.canvas.rect(buttons['open_objectives'].rect).top)
                 clipped = {label for _, label in app.canvas.text_regions}
                 self.assertFalse({structures.label, search.label} & clipped)
                 self.click(structures.key)
@@ -95,7 +96,7 @@ class WindowLayoutTests(unittest.TestCase):
                 self.click(search.key)
                 self.assertEqual((app.screen, app.game.selected_system), ('encounters', 1))
 
-    def test_known_and_uncharted_systems_have_only_the_shared_footer_actions(self):
+    def test_surveyed_system_uses_command_dock_and_uncharted_system_keeps_footer(self):
         from orion.model import new_game
         app = self.app
         app.game = new_game(seed=12, random_starts=False, fog_of_war=True, with_encounters=False,
@@ -109,7 +110,13 @@ class WindowLayoutTests(unittest.TestCase):
                 self.assertFalse(keys & {'system_previous', 'system_next', 'system_pause', 'system_save',
                                          'system_encounters'})
                 footer = {b.key for b in app.buttons if b.rect.top >= 820}
-                self.assertEqual(footer, {'galaxy_map', 'end_turn'})
+                if sid == unknown:
+                    self.assertEqual(footer, {'galaxy_map', 'end_turn'})
+                else:
+                    from orion.galaxy_hud import NAVIGATION
+                    self.assertEqual(footer, {'end_turn', *(key for key, *_ in NAVIGATION)})
+                    self.assertEqual(next(b.rect for b in app.buttons if b.key == 'galaxy_map'),
+                                     app.solar_layout.hud.galaxy_link)
                 self.assertEqual('system_megastructures' in keys, sid == 0)
                 if sid == unknown:
                     self.assertIn('unexplored_fleets', keys)

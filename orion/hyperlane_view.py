@@ -40,10 +40,14 @@ def draw_system_portal(app, system):
     destinations = rules.connections(app.game, system.id)
     if project is None and not destinations:
         return
-    draw_portal(app.canvas, (313, 469), 25, bool(destinations))
-    app.button("system_hyperlane_portal", "", (283, 439, 60, 60), lambda: app.go("hyperlane"), "hotspot")
-    caption = f"{len(destinations)} HYPERLANE{'S' if len(destinations) != 1 else ''}" if destinations else f"HYPERLANE · {project.progress}/{project.cost} RP"
-    text(app.canvas, caption, (88, 590), 10, LANE_COLOR, "mono")
+    area = app.solar_layout.space
+    rect = pg.Rect(12, area.bottom-79, min(193, round(area.w*.145)-20), 70)
+    button = app.button("system_hyperlane_portal", "", rect, lambda: app.go("hyperlane"), "chart_region")
+    from .galaxy_chrome import plate, centered
+    plate(app.canvas, rect, "action", app.is_active(button))
+    draw_portal(app.canvas, (rect.centerx, rect.y+23), 19, bool(destinations))
+    caption = f"{len(destinations)} lane{'s' if len(destinations) != 1 else ''}" if destinations else f"{project.progress}/{project.cost} RP"
+    centered(app.canvas, shorten(caption, rect.w-6, 14), rect.centerx, rect.bottom-17, 14, LANE_COLOR, "sans")
 
 
 def draw_hyperlane(app):

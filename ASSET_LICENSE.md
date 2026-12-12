@@ -12,6 +12,9 @@ portraits uploaded into the project, was generated with OpenAI tools for
 Orion Reach. Artwork generated directly during development has the same
 provenance. Procedural rendering and interface effects are part of the code.
 
+The new stellar and planetary layers are documented in the
+[solar system artwork record](assets/system/README.md).
+
 Suggested credit: **Artwork generated with OpenAI tools for Orion Reach.**
 
 OpenAI's terms allocate output rights between OpenAI and its user to the

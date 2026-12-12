@@ -49,8 +49,8 @@ def draw(app):
     if not available(app):
         return
     layout = getattr(app.canvas, 'layout', None)
-    if app.on_galaxy_chart():
-        galaxy, end = app.galaxy_layout.galaxy_link, app.galaxy_layout.end_turn
+    if app.on_galaxy_chart() or app.solar_layout:
+        galaxy, end = app.hud_layout.galaxy_link, app.hud_layout.end_turn
     else:
         galaxy, end = rects(layout.size if layout else app.canvas.get_size())
     map_icon = 'system' if galaxy.w >= 240 else ''
@@ -60,7 +60,7 @@ def draw(app):
     reason = blocked_reason(app)
     turn_reason = reason or ('Finish or leave the landing plan first.' if app.screen == 'ground' else None)
     app.button('galaxy_map', 'Galaxy map', galaxy, lambda: return_to_galaxy(app),
-               'command', icon=map_icon, shortcut='G', enabled=reason is None)
+               'chart_back' if app.solar_layout else 'command', icon=map_icon, shortcut='G', enabled=reason is None)
     app.button('end_turn', 'End turn', end, app.advance_turn, 'command_primary',
                icon=turn_icon, shortcut='E', enabled=turn_reason is None)
     # Explain unavailable actions without adding another line to a crowded view.

@@ -15,7 +15,7 @@ extract the archive, or clone the repository. Open the folder containing `main.p
 - On **Windows**, double-click `launch.bat`. The launcher also checks GitHub for game updates at startup.
 - On **macOS or Linux**, open a terminal in that folder and run `sh launch.sh`.
 
-Both launchers create a local Python environment and install pygame-ce and PyAV.
+Both launchers create a local Python environment and install pygame-ce, PyAV and NumPy.
 For a manual installation or upgrade, run `python -m pip install -r requirements.txt`
 in your game environment.
 
@@ -46,6 +46,20 @@ next to **End turn**.
 In **Settings → Graphics**, turn off **Animated effects** to freeze the lighting
 and nebula drift, or turn off **Galaxy background** for a plain chart.
 Choose **Classic** under **Settings → Interface** for the original map style.
+
+## Solar systems
+
+Select a surveyed star and choose **Full system view**. Hover over a world
+to see its class, size, minerals, habitability and population. Click the
+planet or its name to open it. **Galaxy map** returns to the chart.
+
+Planets rotate in fixed positions. The local orbit shows up to three
+representative ships and the full ship count for that system. Fleet orders
+still advance on **End turn**. If you lose sight of a system, the view
+shows the last survey and hides current fleet activity. **Animated effects**
+in **Settings → Graphics** also controls the solar system animation.
+
+![The Sol system with Earth selected and a colony ship in orbit](screenshots/sol_system.png)
 
 ## Local hot seat
 

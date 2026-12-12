@@ -38,6 +38,20 @@ def _draw_compass(surface, mark):
         pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
 
 
+def draw_atlas_brand(surface, r, caption):
+    """The compact wordmark shared by the galaxy and surveyed star views."""
+    side = min(r.h-10, max(30, r.w-180))
+    mark = pg.Rect(r.x+10, r.centery-side//2, side, side)
+    _draw_compass(surface, mark)
+    x = mark.right+7
+    width = r.right-x-6
+    name = GAME_TITLE.upper()
+    size = 17 if width >= 205 else 14
+    spacing = int(font(size, "title").size(name)[0]+len(name) <= width-4)
+    text(surface, shorten(name, width, size, "title"), (x, r.centery-22), size, GOLD, "title", spacing)
+    text(surface, shorten(caption, width, 14), (x, r.centery+2), 14, (206, 221, 236), "sans")
+
+
 def draw_game_brand(surface, rect, section=None):
     """Fit the title-screen compass, game name and optional section into a header."""
     rect = pg.Rect(rect)

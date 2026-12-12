@@ -30,7 +30,7 @@ def draw_observer_header(app):
              ("SHIPS", str(len(game.ships)), f"{sum(s.in_transit for s in game.ships)} in transit"),
              ("TECHNOLOGIES · R", str(sum(len(game.research_state(o).completed) for o in game.owners)),
               "View research reports"))
-    cards = app.galaxy_layout.cards
+    cards = app.hud_layout.cards
     for rect, (label, value, caption) in zip(cards, stats):
         resource_card(surface, rect, None, label, value, caption, OBSERVER.color)
     card_action(app, "open_research", cards[4], app.open_research, "View research reports.")

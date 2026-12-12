@@ -2,8 +2,8 @@
 
 import pygame as pg
 
-from . import GAME_TITLE, hyperlanes, news
-from .branding import game_crest
+from . import hyperlanes, news
+from .branding import draw_atlas_brand
 from .galaxy_chrome import GREEN, LIGHT, MIST, RULE, centered, gradient, icon, plate
 from .colony_icons import scaled_resource_art
 from .display import Canvas
@@ -49,29 +49,17 @@ def card_action(app, key, rect, action, hint):
 
 
 def draw_identity(app, caption):
-    surface, r = app.canvas, app.galaxy_layout.identity
-    band = r.unionall(app.galaxy_layout.cards)
+    surface, r = app.canvas, app.hud_layout.identity
+    band = r.unionall(app.hud_layout.cards)
     gradient(surface, band)
     surface.fill(RULE, (0, band.bottom-1, band.w, 1))
     surface.fill(GOLD, (0, band.bottom-1, r.w, 1))
-    for slot in app.galaxy_layout.cards:
+    for slot in app.hud_layout.cards:
         if slot.x:
             surface.fill(RULE, (slot.x, slot.y+14, 1, slot.h-28))
         if slot.y:
             surface.fill(RULE, (slot.x, slot.y, slot.w, 1))
-    side = min(r.h-10, max(30, r.w-180))
-    mark = pg.Rect(r.x+10, r.centery-side//2, side, side)
-    pixels = surface.rect(mark)
-    crest = game_crest(pixels.size)
-    if crest:
-        pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
-    x = mark.right+7
-    width = r.right-x-6
-    name = GAME_TITLE.upper()
-    size = 17 if width >= 205 else 14
-    spacing = int(font(size, "title").size(name)[0]+len(name) <= width-4)
-    text(surface, shorten(name, width, size, "title"), (x, r.centery-22), size, GOLD, "title", spacing)
-    text(surface, shorten(caption, width, 14), (x, r.centery+2), 14, (206, 221, 236))
+    draw_atlas_brand(surface, r, caption)
 
 
 def _metric(surface, r, kind, title, value, detail, color, active):
@@ -113,7 +101,7 @@ def _metric(surface, r, kind, title, value, detail, color, active):
 
 def draw_galaxy_header(app):
     """Return a live, optional hover report to paint after the map and its controls."""
-    game, surface, layout = app.game, app.canvas, app.galaxy_layout
+    game, surface, layout = app.game, app.canvas, app.hud_layout
     report = summarize_empire(game)
     draw_identity(app, game.empire_name)
     unit, plural = ("mothership", "motherships") if game.race_id == "wanderers" else ("colony", "colonies")
@@ -211,7 +199,7 @@ def draw_resource_popup(app, hover):
     if app.time-app.resource_hover[1] < .25:
         return
     anchor = button.rect
-    top = app.galaxy_layout.chart.top
+    top = app.hud_layout.chart.top
     rect = pg.Rect(min(anchor.x, surface.get_width()-297), top+6, 290, 92+27*len(rows))
     # Include the short gap so the pointer can travel from the metric to its report.
     hit = pg.Rect(rect.x, top, rect.w, rect.bottom-top)
@@ -248,7 +236,7 @@ def draw_galaxy_commands(app, *, compact=False):
     if compact:
         rects = tuple(pg.Rect(64+i*104, 813, 100, 61) for i in range(7))
     else:
-        layout = app.galaxy_layout
+        layout = app.hud_layout
         rects = layout.commands
         y = rects[0].y-1
         gradient(surface, pg.Rect(0, y, layout.size[0], layout.size[1]-y))

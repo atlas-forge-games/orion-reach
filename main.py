@@ -39,6 +39,7 @@ def main():
         os.environ["SDL_AUDIODRIVER"] = "dummy"
     try:
         import pygame
+        import numpy  # Required for the solar system renderer.
     except ImportError:
         raise SystemExit("Install the dependencies first: python -m pip install -r requirements.txt")
     from orion import balance

@@ -67,7 +67,11 @@ class CampaignNavigationTests(unittest.TestCase):
                     galaxy, end = self.button('galaxy_map'), self.button('end_turn')
                     self.assertEqual((galaxy.label, end.label), ('Galaxy map', 'End turn'))
                     self.assertEqual((galaxy.shortcut, end.shortcut), ('G', 'E'))
-                    self.assertEqual(galaxy.rect.bottom, end.rect.bottom)
+                    if self.app.solar_layout:
+                        self.assertTrue(self.app.solar_layout.title.contains(galaxy.rect))
+                        self.assertEqual(end.rect, self.app.solar_layout.hud.end_turn)
+                    else:
+                        self.assertEqual(galaxy.rect.bottom, end.rect.bottom)
                     self.assertLess(galaxy.rect.right, end.rect.left)
                     for button in (galaxy, end):
                         self.assertTrue(self.app.canvas.get_rect().contains(button.rect))

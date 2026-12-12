@@ -140,6 +140,10 @@ def draw_button(button, surface, active, pressed):
         if button.subtitle:
             hint += "   "+button.subtitle
         surface.text_regions.append((r, hint))
+    if kind == "back":
+        icon(surface, "out", (r.x+17, y), 23, CYAN, flipped=True)
+        text(surface, button.label, (r.x+39, y-11), 16, CYAN if active else fg, "sans_bold")
+        return
     if kind in ("dock", "camera"):
         if active:
             gradient(surface, r, LIGHT if not pressed else BAR)

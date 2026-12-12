@@ -349,6 +349,7 @@ class App:
             known=self.game.known_system(self.game.selected_system)
             worlds=known.worlds if known else []
             self.focus="galaxy_map"
+            self.preview_world=None
             if worlds:
                 first=next((p.id for p in worlds if p.colonized),0)
                 chosen=self.game.selected_planet if self.game.selected_planet is not None else first
@@ -476,6 +477,8 @@ class App:
     def reset_fleet_view(self):
         self.map_camera=GalaxyCamera()
         self.galaxy_layout=DEFAULT_LAYOUT
+        self.solar_layout=None
+        self.preview_world=None
         self.resource_hover=self.resource_popup=None
         self.inspector_collapsed=False
         self.map_drag=None
@@ -517,6 +520,10 @@ class App:
     @property
     def map_rect(self):
         return self.galaxy_layout.chart
+
+    @property
+    def hud_layout(self):
+        return self.solar_layout.hud if self.solar_layout else self.galaxy_layout
 
     def on_galaxy_chart(self,screen=None):
         screen=self.screen if screen is None else screen
@@ -2930,7 +2937,7 @@ class App:
         b=Button(key,label,pg.Rect(rect),action,subtitle,style,enabled,icon,shortcut,badge)
         self.buttons.append(b)
         active=self.is_active(b)
-        if self.on_galaxy_chart() and not key.startswith("dialog_"):
+        if (self.on_galaxy_chart() or (self.solar_layout and self.screen=="system")) and not key.startswith("dialog_"):
             style={"command_dock":"chart_dock", "command_primary":"chart_primary",
                    "command":"chart_action", "tab":"console_tool", "tab_active":"console_active",
                    "normal":"console_tool", "primary":"console_active"}.get(style,style)
@@ -3502,6 +3509,7 @@ class App:
         logical=SIZE
         layout=None
         page=self.pause_return if self.screen=="pause" else self.screen
+        self.solar_layout=None
         if self.on_galaxy_chart(page):
             system_view=page=="system"
             layout_now=GalaxyLayout.fit(available,collapsed=self.inspector_collapsed,
@@ -3510,6 +3518,11 @@ class App:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
             logical=layout_now.size
+        elif page=='system' and self.game.system_explored(self.game.selected_system):
+            from .system_layout import SystemLayout
+            system=self.game.known_system(self.game.selected_system)
+            self.solar_layout=SystemLayout.fit(available,self.game,system)
+            logical=self.solar_layout.hud.size
         elif self.screen=='empire':
             from .empire_view import layout_for
             self.empire_layout=layout_for(self,available)
@@ -3531,7 +3544,7 @@ class App:
         self.production_cards.clear()
         self.production_info_regions=[]
         self.canvas.text_regions=[]
-        if self.screen not in ("splash", "menu"):
+        if self.screen not in ("splash", "menu") and not self.solar_layout:
             full=self.screen not in (*GAME_SCREENS,"pause")
             self.backdrop.draw(self.canvas,self.time,self.settings["animated_background"],full)
             if self.screen not in ("menu",*GAME_SCREENS,"pause"):
@@ -3543,7 +3556,8 @@ class App:
             # Rebuild its layout and targets before another event can use them.
             return self.draw_frame()
         from .campaign_navigation import draw as draw_campaign_navigation
-        draw_campaign_navigation(self)
+        if not self.solar_layout:  # System resource reports are drawn above the map link.
+            draw_campaign_navigation(self)
         if self.dialog:
             self.draw_dialog_layer((width,height),available,scale)
         else:

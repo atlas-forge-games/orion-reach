@@ -71,17 +71,23 @@ def commission(app, kind):
 def draw_ribbon(app, system, live):
     m = system.megastructure
     surface = app.canvas
-    panel(surface, (64, 630, 1312, 149), (8, 20, 29))
-    draw_art(surface, m.kind, (76, 638, 314, 133), stage=m.stage,
+    from .galaxy_chrome import gradient, RULE
+    r = app.solar_layout.structure
+    gradient(surface, r)
+    surface.fill(RULE, (0, r.top, r.w, 1))
+    w = 151 if r.w >= 900 else 89
+    draw_art(surface, m.kind, (13, r.y+5, w, r.h-10), stage=m.stage,
              progress=m.progress/m.stage_work if m.stage_work else 0)
-    text(surface, "SYSTEM MEGASTRUCTURE", (418, 645), 10, GOLD, "mono", 2)
-    text(surface, m.spec.name, (416, 667), 27, INK, "title")
-    text(surface, f"Stage {m.stage}/4 · "+effect(m.spec, m.stage), (418, 706), 13, CYAN)
+    x, room = w+28, r.w-w-272
+    label = f"{m.spec.name}  ·  Stage {m.stage}/4"
+    text(surface, shorten(label, room, 17, "sans_bold"), (x, r.y+7), 17, INK, "sans_bold")
+    text(surface, shorten(effect(m.spec, m.stage), room, 14), (x, r.y+33), 14, CYAN)
     status = "Last observed construction" if not live else rules.operating_status(app.game, app.game.systems[system.id])
     if live and m.owner == "player" and m.stage < 4:
         status = rules.work_error(app.game, system, m.owner) or ("Construction paused" if m.paused else f"{m.allocation}% local industry assigned")
-    text(surface, shorten(status, 705, 12), (418, 743), 12, MUTED)
-    app.button("system_megastructure_details", "View structure →", (1142, 667, 213, 53), lambda: app.go("megastructure"))
+    text(surface, shorten(status, room, 14), (x, r.y+55), 14, MUTED)
+    app.button("system_megastructure_details", "View structure", (r.right-216, r.centery-23, 194, 46),
+               lambda: app.go("megastructure"), "chart_action", icon="orbit")
 
 
 def draw_megastructure(app):

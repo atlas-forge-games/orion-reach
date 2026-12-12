@@ -57,7 +57,7 @@ def draw_sidebar(app):
 
 def draw_graphics(app):
     toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320)
-    toggle(app, "animated_background", "Animated effects", "Nebula drift, star pulses, engine glow and colony traffic.", 436)
+    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 436)
     toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 552)
 
 
