@@ -70,7 +70,8 @@ class Audio:
             self.music_error = True
 
     def play_click(self, enabled):
-        if enabled and self.click is not None:
+        # A buffered click can outlive the audio device during startup.
+        if enabled and self.ready and self.click is not None and pg.mixer.get_init():
             try:
                 self.click.play()
             except pg.error:

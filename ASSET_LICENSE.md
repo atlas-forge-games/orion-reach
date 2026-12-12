@@ -36,11 +36,13 @@ Reference: [OpenAI Europe Terms of Use](https://openai.com/policies/eu-terms-of-
 
 ## Opening film
 
-`assets/video/intro.mp4` is the 12-second *Age of the Stars* opening film.
-It combines the existing game logo with a procedurally rendered planet and
-fleet, an original score and synthesized flight effects. The orchestral parts
-were rendered with FluidSynth and the TimGM6mb soundfont. The game ships the
-finished recording and does not require the soundfont or the renderer.
+`assets/video/intro.mp4` is the 14.5-second *Age of the Stars* opening film.
+It combines the game and Atlas Forge Games artwork, a procedurally rendered
+planet and fleet, the title-screen planet, an original score and synthesized
+effects. The game streams *Distant Stars* separately during the transition.
+The orchestral parts were rendered with FluidSynth and the TimGM6mb soundfont.
+The game ships the finished recording and does not require the soundfont or
+the renderer.
 
 ## Music
 

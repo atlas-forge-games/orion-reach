@@ -117,6 +117,7 @@ class App:
         self.backdrop=Backdrop()
         self.brand=StudioBrand()
         self.title_art=None
+        self.menu_reveal=None
         self.clock=pg.time.Clock()
         self.running=True
         self.screen="menu" if capture or skip_intro else "splash"
@@ -2571,7 +2572,8 @@ class App:
             if event.type==pg.KEYDOWN:
                 if event.key==pg.K_F11:
                     self.toggle_setting("fullscreen")
-                self.go("menu")
+                else:
+                    self.go("menu")
                 return
             if event.type==pg.MOUSEBUTTONDOWN and event.button==1:
                 self.go("menu")
@@ -3605,9 +3607,10 @@ class App:
             opening.play(self)
             if not self.running:
                 return
-            self.audio.apply_music(self.settings["music"],self.settings["music_volume"])
-            self.splash_started=self.time
-            self.clock.tick()  # The movie uses its own clock. Give Atlas its full duration.
+            if not self.audio.started:
+                self.audio.apply_music(self.settings["music"],self.settings["music_volume"])
+            self.splash_started=self.time  # Start the fallback credit only if playback failed.
+            self.clock.tick()  # Discard elapsed movie time before handling menu input.
             self.render()
         self.present()
         while self.running:

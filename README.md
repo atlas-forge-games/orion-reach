@@ -19,11 +19,14 @@ Both launchers create a local Python environment and install pygame-ce, PyAV and
 For a manual installation or upgrade, run `python -m pip install -r requirements.txt`
 in your game environment.
 
-The 12-second opening film plays first, followed by the Atlas Forge Games
-credit and the main menu. Press a key or left-click to skip the current sequence.
-F11 toggles fullscreen during the film. Use `python main.py --skip-intro` to
-skip both sequences. The film uses the music setting and volume. If playback
-is unavailable, the game continues to the studio credit.
+The opening flows from the gold compass through Atlas Forge Games to the
+sunrise on the main menu. The full sequence takes 14.5 seconds. The film score
+fades into *Distant Stars* at your chosen music volume.
+
+Press a key or left-click to jump to the studio credit. Press again to go
+straight to the menu. F11 toggles fullscreen without skipping. Use
+`python main.py --skip-intro` to bypass both stages. If video playback is
+unavailable, the game shows the standalone studio credit and opens the menu.
 
 From the main menu, choose **New Game**, pick a civilization, set the galaxy
 size and number of rivals, then choose **Begin expedition**.

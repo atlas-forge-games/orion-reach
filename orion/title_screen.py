@@ -1,7 +1,7 @@
 """Layered title artwork and real menu controls for Age of the Stars."""
 
 from functools import lru_cache
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import math
 import pygame as pg
 
@@ -23,18 +23,121 @@ def artwork(name):
         return None
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=1)
+def menu_background(size):
+    # Keep one native-sized crop so resizing does not retain large surfaces.
+    source = artwork("background")
+    if source is not None:
+        crop = pg.Rect((0, 0), size).fit(source.get_rect())
+        return pg.transform.smoothscale(source.subsurface(crop), size)
+
+
+@lru_cache(maxsize=2)
 def fitted_artwork(name, size):
     source = artwork(name)
     if source is None:
         return None
-    if name == "background":
-        # Cover the 16:10 game canvas without stretching the spherical planet.
-        scale = max(size[0]/source.get_width(), size[1]/source.get_height())
-        target = tuple(math.ceil(edge*scale) for edge in source.get_size())
-    else:
-        target = source.get_rect().fit(pg.Rect((0, 0), size)).size
+    target = source.get_rect().fit(pg.Rect((0, 0), size)).size
     return pg.transform.smoothscale(source, target)
+
+
+def preload_menu(app):
+    """Decode the large PNGs before the film clock starts."""
+    if app.title_art is None:
+        app.title_art = TitleArt()
+    menu_background(app.canvas.pixel_size)
+    fitted_artwork("fleet", FLEET_RECT.size)
+    fitted_artwork("logo", LOGO_RECT.size)
+    _plaque_source("New Game", "gold")
+    for label in ("Load Game", "Settings", "Quit"):
+        _plaque_source(label, "blue")
+
+
+def _ease(value):
+    t = max(0., min(1., value))
+    return t*t*(3-2*t)
+
+
+@lru_cache(maxsize=1)
+def _sheen(height):
+    shine = pg.Surface((173, height))
+    for i in range(-48, 49):
+        light = round(85*math.exp(-(i/23)**2))
+        pg.draw.line(shine, (light, round(light*.78), round(light*.42)),
+                     (i+48, 0), (i+124, height))
+    return shine
+
+
+@dataclass
+class MenuReveal:
+    """One film frame behind the live menu, with time in seconds from the sunrise."""
+
+    frame: pg.Surface
+    elapsed: float
+
+    def opacity(self, start, duration):
+        return round(255*_ease((self.elapsed-start)/duration))
+
+    def backdrop(self, app):
+        # Open the letterbox into the menu's centered crop as the star rises.
+        # Work in display pixels, even if the player has enlarged the UI.
+        zoom = _ease(self.elapsed/.84)
+
+        def interpolate(start, end):
+            return tuple(max(1, round(a+(b-a)*zoom)) for a,b in zip(start, end))
+
+        window = app.window.get_size()
+        area = pg.Rect((0, 0), interpolate(window, app.canvas.pixel_size))
+        source = self.frame.get_rect()
+        crop = pg.Rect((0, 0), interpolate(source.size, area.fit(source).size))
+        crop.center = source.center
+        target = crop.fit(area)
+        if not target.width or not target.height:
+            return
+        image = self.frame.subsurface(crop)
+        if crop.size != target.size:
+            image = pg.transform.smoothscale(image, target.size)
+        opacity = 255-self.opacity(.88, .28)
+        if opacity == 255:
+            app.canvas.fill("black")
+        elif not opacity:
+            return
+        else:
+            image.set_alpha(opacity)
+        pg.Surface.blit(app.canvas, image, target.topleft)
+
+    def layer(self, sprite, start, duration):
+        # Never change the alpha on an lru-cached sprite.
+        alpha = self.opacity(start, duration)
+        if alpha < 255:
+            sprite = sprite.copy()
+            sprite.set_alpha(alpha)
+        return sprite
+
+    def crest(self, logo, animated):
+        # A narrow gold reflection crosses only the opaque artwork.
+        logo = logo.copy()
+        logo.set_alpha(self.opacity(.45, .39))
+        progress = (self.elapsed-.58)/.57
+        if animated and 0 < progress < 1:
+            width, height = logo.get_size()
+            shine = _sheen(height)
+            x = round((width+shine.get_width())*progress)-shine.get_width()
+            logo.blit(shine, (x, 0), special_flags=pg.BLEND_RGB_ADD)
+        return logo
+
+    def controls(self, app, underlay):
+        # Reveal each actual plaque in place. The version and credits follow.
+        for index, button in enumerate(app.buttons):
+            if button.key == "about":
+                continue
+            rect = app.canvas.rect(button.rect).inflate(6, 6)
+            underlay.set_alpha(255-self.opacity(.73+.052*index, .25))
+            pg.Surface.blit(app.canvas, underlay, rect.topleft, rect)
+        underlay.set_alpha(255-self.opacity(.81, .36))
+        for band in ((0, 0, SIZE[0], 60), (0, 823, SIZE[0], SIZE[1]-823)):
+            rect = app.canvas.rect(band)
+            pg.Surface.blit(app.canvas, underlay, rect.topleft, rect)
 
 
 class TitleArt:
@@ -43,11 +146,17 @@ class TitleArt:
 
     def draw(self, app):
         surface = app.canvas
-        background = fitted_artwork("background", SIZE)
-        if background is None:
-            app.backdrop.draw(surface, app.time, app.settings["animated_background"], True)
-        else:
-            surface.blit(background, (0, 0))
+        reveal = app.menu_reveal
+        if not reveal or reveal.elapsed > .88:
+            background = menu_background(surface.pixel_size)
+            if background is None:
+                app.backdrop.draw(surface, app.time, app.settings["animated_background"], True)
+            else:
+                pg.Surface.blit(surface, background, (0, 0))
+        if reveal:
+            reveal.backdrop(app)
+            if reveal.elapsed <= .45:
+                return
         animated = app.settings["animated_background"]
         t = app.time if animated else 0.0
         self.sparkles.fill((0, 0, 0, 0))
@@ -62,9 +171,16 @@ class TitleArt:
             position = fleet.get_rect(center=FLEET_RECT.center)
             if animated:
                 position.move_ip(round(-8*math.sin(t*.09)), round(-4*math.sin(t*.11)))
+            if reveal:
+                if animated:
+                    dx = round(198*(1-_ease((reveal.elapsed-.35)/.78))**2)
+                    position.move_ip(dx, round(dx*.38))
+                fleet = reveal.layer(fleet, .46, .48)
             surface.blit(fleet, position)
         logo = fitted_artwork("logo", LOGO_RECT.size)
         if logo is not None:
+            if reveal:
+                logo = reveal.crest(logo, animated)
             surface.blit(logo, logo.get_rect(center=LOGO_RECT.center))
         else:
             emblem(surface, LOGO_RECT.centerx, 160, 2.5)
@@ -87,6 +203,16 @@ def button_fill(size, primary, active, pressed):
     return fill
 
 
+@lru_cache(maxsize=10)
+def _plaque_source(label, variant):
+    slug = "-".join(label.lower().split())
+    filename = ART_DIR / f"plaque-{slug}-{variant}-v1.png"
+    try:
+        return pg.image.load(str(filename)).convert_alpha()
+    except (OSError, pg.error):
+        return None
+
+
 @lru_cache(maxsize=48)
 def plaque_artwork(label, variant, size):
     """Menu plaques are actual transparent UI sprites, not a flattened screenshot.
@@ -94,13 +220,9 @@ def plaque_artwork(label, variant, size):
     Labels are baked into each sprite to give them a convincing engraved bevel.
     The blank skin is also packaged as a fallback for any future menu label.
     """
-    slug = "-".join(label.lower().split())
-    filename = ART_DIR / f"plaque-{slug}-{variant}-v1.png"
-    try:
-        source = pg.image.load(str(filename)).convert_alpha()
+    source = _plaque_source(label, variant)
+    if source is not None:
         return pg.transform.smoothscale(source, size)
-    except (OSError, pg.error):
-        return None
 
 
 def draw_title_button(button, surface, active=False, pressed=False):
@@ -145,6 +267,11 @@ def draw_menu(app):
     if app.title_art is None:
         app.title_art = TitleArt()
     app.title_art.draw(app)
+    reveal = getattr(app, "menu_reveal", None)
+    if reveal:
+        if reveal.elapsed <= .73:
+            return
+        underlay = app.canvas.copy()
     actions = [("new", "New Game", lambda: app.go("race_select")),
                ("load", "Load Game", lambda: app.go("load")),
                ("settings", "Settings", lambda: app.show_settings()),
@@ -172,3 +299,5 @@ def draw_menu(app):
     pg.draw.line(app.canvas, (101, 109, 115), (32, 837), (1408, 837))
     app.brand.draw_menu_credit(app.canvas)
     app.button("about", "About the game", bounds["about"], lambda: app.go("about"), "ghost")
+    if reveal:
+        reveal.controls(app, underlay)

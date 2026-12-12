@@ -37,53 +37,126 @@ class OpeningTests(unittest.TestCase):
         with av.open(str(opening.MOVIE)) as movie:
             track = movie.streams.video[0]
             self.assertEqual((track.codec_context.width, track.codec_context.height), (1920, 1080))
-            self.assertEqual((track.frames, track.average_rate), (360, 30))
-            self.assertEqual(movie.duration, 12 * av.time_base)
+            self.assertEqual((track.frames, track.average_rate), (435, 30))
+            self.assertEqual(movie.duration, 14.5 * av.time_base)
         sound = opening._soundtrack(av, opening.MOVIE, 30)
-        self.assertAlmostEqual(sound.get_length(), 12, delta=.025)
+        self.assertAlmostEqual(sound.get_length(), 14.5, delta=.025)
         self.assertAlmostEqual(sound.get_volume(), .30, delta=.01)
         self.assertIsNone(opening._soundtrack(av, opening.MOVIE, 0))
+        studio = opening._studio_sound(sound)
+        self.assertAlmostEqual(studio.get_length(), 14.5 - opening.STUDIO_CUE, delta=.025)
+        self.assertEqual(studio.get_volume(), sound.get_volume())
 
-    def test_skipping_video_only_advances_to_studio_then_menu(self):
+    def test_skip_jumps_to_animated_atlas_then_menu_without_click_through(self):
         app = self.app()
         self.assertFalse(app.audio.started)
         phases = []
-        show_page = app.present
-
-        def on_frame(window, frame):
-            phases.append("film")
-            self.assertTrue(pg.mixer.get_busy())
-            self.assertFalse(pg.mixer.music.get_busy())
-            pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
-
-        def on_page():
-            show_page()
-            phases.append(app.screen)
-            self.assertFalse(pg.mixer.get_busy())
-            self.assertTrue(pg.mixer.music.get_busy())
-            if app.screen == "splash":
-                self.assertEqual(app.time, app.splash_started)
-                pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(10, 10)))
-            else:
-                app.quit_now()
-
-        with patch.object(opening, "_present", on_frame), patch.object(app, "present", on_page):
-            app.run()
-        self.assertEqual(phases, ["film", "splash", "menu"])
-        self.assertTrue(pg.mouse.get_visible())
-
-    def test_silent_film_runs_to_end_and_studio_has_its_own_timer(self):
-        app = self.app()
-        app.settings["music"] = False
-        pts = []
 
         def shown(window, frame):
-            self.assertFalse(pg.mixer.get_busy())
-            pts.append(frame.time)
+            self.assertTrue(pg.mixer.get_busy())
+            phases.append(frame.time)
+            if frame.time == 0:
+                self.assertFalse(pg.mixer.music.get_busy())
+                pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
+            else:
+                self.assertTrue(pg.mixer.music.get_busy())
+                pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(250, 435)))
 
-        def after_film():
-            self.assertEqual(app.screen, "splash")
+        def on_page():
+            self.assertEqual(app.screen, "menu")
+            self.assertFalse(pg.mixer.get_busy())
+            self.assertTrue(pg.mixer.music.get_busy())
+            self.assertIsNone(app.pressed)
+            self.assertIsNone(app.menu_reveal)
+            self.assertEqual(app.buttons[0].key, "new")
+            self.assertTrue(pg.mouse.get_visible())
+            app.quit_now()
+
+        with patch.object(opening, "_present", shown), patch.object(app, "present", on_page), \
+             patch.object(pg.mixer.music, "play", wraps=pg.mixer.music.play) as music:
+            app.run()
+        self.assertEqual(phases, [0, opening.STUDIO_CUE])
+        music.assert_called_once()
+
+    def test_full_playback_has_one_music_cue_and_no_second_splash(self):
+        app = self.app()
+        stamps = []
+        last_frame = []
+        present = app.present
+
+        def shown(window, frame):
+            stamps.append(frame.time)
+            self.assertEqual(app.audio.started, frame.time >= opening.MUSIC_CUE)
+
+        def on_page():
+            self.assertEqual(app.screen, "menu")
+            present()
+            if app.menu_reveal:
+                stamps.append(app.menu_reveal.elapsed + opening.MENU_CUE)
+                if app.menu_reveal.elapsed > 1.15:
+                    last_frame.append(pg.image.tobytes(app.window, "RGB"))
+                return
+            self.assertTrue(pg.mixer.music.get_busy())
+            self.assertFalse(pg.mixer.get_busy())
+            self.assertEqual(last_frame, [pg.image.tobytes(app.window, "RGB")])
+            self.assertEqual([b.key for b in app.buttons], ["new", "load", "settings", "quit", "about"])
+            target = app.window_pos(app.buttons[0].rect.center)
+            app.process_events([pg.event.Event(k, pos=target, button=1)
+                                for k in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP)])
+            self.assertEqual(app.screen, "race_select")
+            app.quit_now()
+
+        # Decode the entire stream and render its native menu without wall-clock waits.
+        with patch.object(opening, "_wait_for_frame", return_value=True), \
+             patch.object(opening, "time") as clock, patch.object(opening, "_present", shown), \
+             patch.object(app, "present", on_page), \
+             patch.object(pg.mixer.music, "play", wraps=pg.mixer.music.play) as music:
+            clock.perf_counter.return_value = 0
+            app.run()
+        self.assertEqual([round(s*30) for s in stamps], list(range(435)))
+        music.assert_called_once()
+
+    def test_reveal_resizes_and_leaves_no_overlay_with_music_disabled(self):
+        app = self.app()
+        app.settings["music"] = False
+        app.settings["animated_background"] = False
+        original = app.present
+        steps = []
+
+        def resize():
+            original()
+            self.assertFalse(pg.mixer.get_busy())
             self.assertFalse(pg.mixer.music.get_busy())
+            if app.menu_reveal is not None:
+                steps.append(app.menu_reveal.elapsed)
+                if len(steps) == 1:
+                    app.window = pg.display.set_mode((1013, 571), pg.RESIZABLE)
+                elif len(steps) == 2:
+                    self.assertEqual(app.canvas.pixel_size, (1013, 571))
+                    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+            else:
+                self.assertEqual(app.screen, "menu")
+                self.assertTrue(pg.mouse.get_visible())
+                self.assertEqual(app.buttons[0].key, "new")
+                app.quit_now()
+
+        pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
+        with patch.object(opening, "time") as clock, patch.object(app, "present", resize):
+            clock.perf_counter.return_value = 100
+            # Keep event processing, but remove the presentation deadline.
+            wait = opening._wait_for_frame
+            with patch.object(opening, "_wait_for_frame", lambda a, _: wait(a, 0)):
+                app.run()
+        self.assertEqual(len(steps), 2)
+
+    def test_missing_film_preserves_the_timed_fallback_and_fullscreen(self):
+        app = self.app()
+
+        def fallback():
+            self.assertEqual(app.screen, "splash")
+            with patch.object(app, "toggle_setting") as toggle:
+                app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_F11))
+                toggle.assert_called_once_with("fullscreen")
             app.time = app.splash_started + SPLASH_SECONDS - .01
             app.update_splash()
             self.assertEqual(app.screen, "splash")
@@ -92,15 +165,9 @@ class OpeningTests(unittest.TestCase):
             self.assertEqual(app.screen, "menu")
             app.quit_now()
 
-        # Decode the entire real stream without waiting 12 seconds in the suite.
-        with patch.object(opening, "_wait_for_frame", return_value=True), \
-             patch.object(opening, "time") as clock, patch.object(opening, "_present", shown), \
-             patch.object(app, "present", after_film):
-            clock.perf_counter.return_value = 0
+        with patch.object(opening, "MOVIE", self.root / "missing.mp4"), \
+             patch.object(app, "present", fallback), self.assertLogs("orion.opening"):
             app.run()
-        self.assertEqual(len(pts), 360)
-        self.assertEqual(pts[0], 0)
-        self.assertAlmostEqual(pts[-1], 359 / 30)
 
     def test_skip_flag_and_capture_bypass_both_stages(self):
         for args in ({"skip_intro": True}, {"capture": True}):
@@ -119,10 +186,20 @@ class OpeningTests(unittest.TestCase):
         self.assertTrue(app.running)
         self.assertFalse(app.audio.ready)
         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1))
-        with patch.object(opening, "_soundtrack", wraps=opening._soundtrack) as sound:
+        with patch.object(opening, "_soundtrack", wraps=opening._soundtrack) as sound, \
+             patch.object(opening, "_present", lambda *_: pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))):
             opening.play(app)
         self.assertEqual(sound.call_args.args[-1], 0)
-        self.assertEqual(app.screen, "splash")
+        self.assertEqual(app.screen, "menu")
+
+    def test_menu_still_works_if_the_mixer_was_closed(self):
+        app = self.app(skip_intro=True)
+        app.audio.close()
+        pg.mixer.quit()
+        with patch.object(app.audio, "click") as stale:
+            app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+            stale.play.assert_not_called()
+        self.assertEqual(app.screen, "race_select")
 
     def test_missing_and_broken_movies_do_not_block_the_studio(self):
         app = self.app()
