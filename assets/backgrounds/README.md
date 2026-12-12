@@ -1,6 +1,19 @@
 # Galaxy map background
 
-`galaxy-v2.png` (1672 × 941) is the active background. Its bright decorative
+The Star Atlas combines three layers. The original background sits furthest
+away. The blue and amber clouds in `galaxy-arm.png` come from the procedural
+sky used in the opening film. A field of faint, procedurally drawn particles
+in `galaxy-dust.png` moves closer to the speed of the map. All three are
+decorative and independent of the campaign, its seed and its fog of war.
+
+The game caches the scaled layers and changes their crops as you pan.
+Only the middle layer drifts on its own. **Settings → Graphics → Animated
+effects** freezes the drift and map lights. The **Galaxy background** switch
+can hide the three layers independently of the markers.
+
+## Base artwork
+
+`galaxy-v2.png` (1672 × 941) is the base artwork. Its bright decorative
 point stars, halos and diffraction spikes have been removed to distinguish the
 background from selectable systems. The blue and copper nebula clouds, dark
 center and diffuse distant galaxies retain the original composition.
@@ -11,8 +24,9 @@ the active image to cover the map, crops the excess at the center, and slightly
 dims it in memory so labels, fleets and routes remain readable. It is static
 decoration and does not change gameplay or reveal hidden systems.
 
-**Settings → Galaxy background** switches the image on or off; the default is on.
-A missing or unreadable image falls back to the plain map.
+The Classic view uses the base artwork alone. The Star Atlas falls back to
+that view of the sky when an additional layer is unavailable. A missing or
+unreadable base image leaves the map plain.
 
 To use another background, replace `assets/backgrounds/galaxy-v2.png` with a PNG
 and restart the game. A wide image with a dark, relatively quiet center works

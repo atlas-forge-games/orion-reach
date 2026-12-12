@@ -14,3 +14,12 @@ mothership variant reuses the existing `assets/ships/mothership-v1.png`.
 
 The master is deliberately much larger than its final map rendering, so it
 can also be used at higher display resolutions without enlarging a tiny sprite.
+
+## Star Atlas lights
+
+`atlas-light.png` contains eight procedurally rendered 256-pixel tiles for
+additive blending. From left to right they show the yellow, orange, red, blue
+and white stellar coronas, a neutral halo tinted by the known owners, a pair
+of engine plumes for a northbound ship and a glint for the selection compass.
+The game rotates the exhaust with the ship and draws it only on visible
+flights. The sprites carry no position or campaign data.

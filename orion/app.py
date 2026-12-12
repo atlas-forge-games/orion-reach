@@ -19,7 +19,7 @@ from .model import GALAXY_SIZES, PLAYER, RIVAL, RuleError, SaveError, new_game
 from .buildings import BUILDINGS
 from .habitat_modules import display_name
 from .storage import Storage
-from .system_views import draw_system
+from .system_views import STAR_COLORS, draw_system
 from .megastructure_view import draw_megastructure
 from .hyperlane_view import draw_hyperlane
 from .encounter_view import draw_encounters
@@ -77,7 +77,7 @@ from .galaxy_camera import GalaxyCamera, clear_gesture, draw_map_navigation, han
 from .galaxy_labels import draw_system_label, known_owners
 from .galaxy_star_art import draw_atlas_star, star_hit_radius
 from .galaxy_style import STYLES as GALAXY_STYLES, clean_map, map_style
-from .galaxy_fleet_view import draw_clean_fleet_routes, fleet_cruise_speed
+from .galaxy_fleet_view import draw_clean_fleet_routes, draw_fleet_exhaust, fleet_cruise_speed
 from .encyclopedia import CATEGORIES, category_articles
 from .encyclopedia_view import ARTICLES_PER_PAGE, INDEX_RECT, article_body_rect, draw_info, scroll_article, selected_article
 from .exploration import known_rival_colonies
@@ -87,8 +87,6 @@ from .ui import (Button, CYAN, FAINT, GOLD, INK, LINE, MUTED, PANEL, RED, RIVAL_
 from .display import Canvas, DisplayView, UI_SCALES
 from .campaign_navigation import GAME_SCREENS
 
-STAR_COLORS={"Yellow dwarf":(230,207,141), "Blue star":(113,181,231),
-             "Red dwarf":(221,124,108), "White star":(217,228,239), "Orange dwarf":(235,170,106)}
 MAP = DEFAULT_LAYOUT.chart  # Reference size for offline previews.
 TURN_INPUT_EVENTS=(pg.KEYDOWN,pg.MOUSEBUTTONDOWN,pg.MOUSEBUTTONUP,pg.MOUSEWHEEL,pg.TEXTINPUT)
 
@@ -3075,6 +3073,17 @@ class App:
         if rect.w and rect.h:
             return self.button(key,"",rect,action,"hotspot")
 
+    def atlas_star_button(self,system_id,center,selected):
+        # Retain the rectangular hit target, but keep the compass clear on hover.
+        radius=star_hit_radius(self.map_camera.zoom)
+        rect=pg.Rect(0,0,radius*2,radius*2)
+        rect.center=center
+        target=Button(f"star_{system_id}","",rect.clip(self.map_rect),
+                      lambda:self.select_star(system_id),style="hotspot")
+        self.buttons.append(target)
+        if not selected and self.is_active(target):
+            pg.draw.circle(self.canvas,GOLD,center,radius-2,1)
+
     def zoom_map(self,steps,anchor=None):
         self.map_camera.zoom_at(steps,self.map_rect.center if anchor is None else anchor,self.map_rect)
         self.pressed=None
@@ -3103,13 +3112,17 @@ class App:
         style=map_style(self)
         compact=clean_map(self)
         (draw_observer_header if state.is_observer else draw_galaxy_header)(self)
-        draw_galaxy_background(self.canvas,self.map_rect,self.settings["galaxy_background"],self.map_camera)
+        animated=self.settings["animated_background"]
+        draw_galaxy_background(self.canvas,self.map_rect,self.settings["galaxy_background"],
+                               self.map_camera,atlas=compact,time=self.time if animated else 0)
         old_clip=self.canvas.get_clip()
         self.canvas.set_clip(self.map_rect)
         draw_coverage(self,self.map_rect)
         draw_fuel_range(self,self.map_rect)
         draw_network(self,self.map_rect)
         draw_clean_fleet_routes(self,self.map_rect)
+        if compact:
+            draw_fleet_exhaust(self,self.map_rect)
         labels=star_label_rects(self,self.map_rect)
         moving=ordered_ships(self)
         preview=self.fleet_route_target() if self.map_order_ids or (compact and self.route_ship_id is not None) else state.selected_system
@@ -3131,12 +3144,13 @@ class App:
                 queued=next((s for s in state.ships if s.id in self.map_order_ids and s.departure_pending and s.destination==star.id),None)
                 selection_color=RED if ordering and not queued and not state.can_reach(star.id, ships=moving) else GOLD
             base_owner=next((p.outpost_owner for p in known.worlds if p.outpost_owner),None) if known else None
+            owner_colors=()
             if compact:
                 owner_colors=tuple(self.empire_color(owner) for owner in known_owners(state,star))
                 draw_atlas_star(self.canvas,(x,y),STAR_COLORS[star.kind],known is not None,
                                 owner_colors,selection_color,self.empire_color(base_owner) if base_owner else None,
                                 zoom=self.map_camera.zoom,time=self.time,star_id=star.id,
-                                animated=self.settings["animated_background"])
+                                animated=animated)
             else:
                 color=STAR_COLORS[star.kind] if known else tuple(c//3 for c in STAR_COLORS[star.kind])
                 pg.draw.circle(self.canvas,tuple(c//8 for c in color),(int(x),int(y)),14)
@@ -3159,9 +3173,12 @@ class App:
                 if not compact and abs(label.x-(x+17))+abs(label.y-(y-9))>12:
                     tip=(min(max(int(x),label.left),label.right),min(max(int(y),label.top),label.bottom))
                     pg.draw.line(self.canvas,LINE,(int(x),int(y)),tip)
-                draw_system_label(self.canvas,state,star,label.topleft,selected,self.settings["galaxy_palette"],style)
-            radius=star_hit_radius(self.map_camera.zoom) if compact else 18
-            self.map_button(f"star_{star.id}",(int(x)-radius,int(y)-radius,2*radius,2*radius),lambda s=star.id:self.select_star(s))
+                draw_system_label(self.canvas,state,star,label.topleft,selected,self.settings["galaxy_palette"],
+                                  style,occupied=bool(owner_colors))
+            if compact:
+                self.atlas_star_button(star.id,(int(x),int(y)),selected)
+            else:
+                self.map_button(f"star_{star.id}",(int(x)-18,int(y)-18,36,36),lambda s=star.id:self.select_star(s))
         draw_map_fleets(self,self.map_rect)
         draw_map_guardians(self,self.map_rect)
         draw_map_pirates(self,self.map_rect)

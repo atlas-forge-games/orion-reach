@@ -57,8 +57,8 @@ def draw_sidebar(app):
 
 def draw_graphics(app):
     toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320)
-    toggle(app, "animated_background", "Animated effects", "Moving backgrounds, pulsing map stars and colony traffic.", 436)
-    toggle(app, "galaxy_background", "Galaxy background", "Nebula artwork behind the galaxy map.", 552)
+    toggle(app, "animated_background", "Animated effects", "Nebula drift, star pulses, engine glow and colony traffic.", 436)
+    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 552)
 
 
 def draw_sound(app):
@@ -110,7 +110,7 @@ def draw_interface(app):
         app.button("galaxy_style_"+style, label, (x, 538, 472, 40),
                    lambda value=style: app.set_galaxy_style(value),
                    "tab_active" if map_style(app) == style else "tab")
-    text(app.canvas, "Star Atlas: bright names, ownership rings and compact ships. Classic: colored names and counts.",
+    text(app.canvas, "Star Atlas shows a gold compass and fleet trails. Classic shows colored names and ship counts.",
          (380, 588), 16, MUTED)
 
     panel(app.canvas, (352, 626, 1024, 126))

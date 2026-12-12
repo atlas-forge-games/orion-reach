@@ -28,6 +28,17 @@ is unavailable, the game continues to the studio credit.
 From the main menu, choose **New Game**, pick a civilization, set the galaxy
 size and number of rivals, then choose **Begin expedition**.
 
+## Galaxy map
+
+The default **Star Atlas** shows a gold compass around the selected system.
+Brighter names and colored rings mark known holdings. A blue engine trail
+appears once a fleet starts travelling. Its position advances on **End turn**.
+Scroll to zoom and drag empty space with the right mouse button to pan.
+
+In **Settings → Graphics**, turn off **Animated effects** to freeze the lighting
+and nebula drift, or turn off **Galaxy background** for a plain chart.
+Choose **Classic** under **Settings → Interface** for the original map style.
+
 ## Local hot seat
 
 Choose **New Game**, select the first civilization, and click **Local hot seat ·

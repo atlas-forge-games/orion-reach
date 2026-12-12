@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from functools import lru_cache, wraps
-from math import floor, hypot
+from math import floor, hypot, sin
 import pygame as pg
 
 from .colony_view import turn_label
@@ -14,6 +14,7 @@ from .model import PLAYER, RIVAL
 from .galaxy_labels import label_size, system_label
 from .galaxy_console import console_panel, header_plate
 from .galaxy_style import clean_map, map_style
+from . import galaxy_light
 from .galaxy_star_art import star_hit_radius, star_zoom_scale
 from .galaxy_fleet_icons import ICON_BOX, draw_map_ship, flight_heading, visible_course
 from . import monsters, navigation, black_holes, hyperlanes
@@ -66,6 +67,17 @@ def draw_dashed_route(surface, color, origin, destination):
         offset += 11
 
 
+@cached_in_frame
+def _issued_courses(game, app):
+    """Only courses visible to the current player can affect the map."""
+    routes = {}
+    for ship in game.visible_ships():
+        if visible_course(app, ship):
+            start, end = sorted((ship.system_id, ship.destination))
+            routes[(ship.owner, start, end)] = tuple(c*3//5 for c in app.empire_color(ship.owner))
+    return routes
+
+
 def draw_clean_fleet_routes(app, map_rect):
     """Show issued courses immediately and preview the selected fleet's target."""
     if not clean_map(app):
@@ -73,12 +85,7 @@ def draw_clean_fleet_routes(app, map_rect):
     surface, game = app.canvas, app.game
     clip = surface.get_clip()
     surface.set_clip(clip.clip(map_rect))
-    routes = {}
-    for ship in game.visible_ships():
-        if not visible_course(app, ship):
-            continue
-        start, end = sorted((ship.system_id, ship.destination))
-        routes[(ship.owner, start, end)] = tuple(c*3//5 for c in app.empire_color(ship.owner))
+    routes = _issued_courses(game, app).copy()
     ships = [s for s in ordered_ships(app) if s.owner == PLAYER and not s.in_transit]
     if ships and not game.strategy_error():
         ship = ships[0]
@@ -92,6 +99,18 @@ def draw_clean_fleet_routes(app, map_rect):
         draw_dashed_route(surface, color, app.star_pos(game.systems[start]),
                           app.star_pos(game.systems[end]))
     surface.set_clip(clip)
+
+
+def draw_fleet_exhaust(app, map_rect):
+    """Draw behind names and stars. Only the light changes between turns."""
+    surface = app.canvas
+    for ships, marker, _ in compact_fleet_markers(app, map_rect):
+        ship = ships[0]
+        if not (ship.in_transit and visible_course(app, ship)):
+            continue
+        pulse = sin(5*app.time+ship.id) if app.settings["animated_background"] else 0
+        galaxy_light.add_light(surface, surface.point(marker.center), galaxy_light.EXHAUST,
+                               (100+7*pulse)*surface.scale, heading=flight_heading(app, ship))
 
 
 def docking_slots(app, groups):
@@ -230,13 +249,36 @@ def marker_offsets():
                   key=lambda p: (p[0]**2+p[1]**2, p[1], p[0]))
 
 
+def _name_position(preferred, anchor, bounds, obstacles, routes):
+    """Try adjacent spots before a dense layout needs the general grid search."""
+    x, y = anchor
+    rect = pg.Rect(preferred)
+    gap = rect.x-x
+    for left, top in ((rect.x, rect.y), (rect.x, rect.y-9), (rect.x, rect.y+9),
+                      (x-rect.w//2, y+gap), (x-rect.w//2, y-gap-rect.h),
+                      (x-gap-rect.w, rect.y)):
+        slot = pg.Rect((left, top), rect.size)
+        if not bounds.contains(slot) or slot.collidelist(obstacles) != -1:
+            continue
+        clearance = slot.inflate(6, 6)
+        if not any(clearance.clipline(line) for line in routes):
+            return slot
+    return None
+
+
 @lru_cache(maxsize=8)
-def marker_layout(bounds, star_obstacles, preferred_rects, padding=4):
+def marker_layout(bounds, star_obstacles, preferred_rects, padding=4, *, anchors=(), routes=()):
     """Only recompute placement when fleet positions or membership change."""
     bounds = pg.Rect(bounds)
     obstacles = [pg.Rect(rect) for rect in star_obstacles]
     result = []
-    for preferred in preferred_rects:
+    for index, preferred in enumerate(preferred_rects):
+        if anchors:
+            slot = _name_position(preferred, anchors[index], bounds, obstacles, routes)
+            if slot is not None:
+                obstacles.append(slot.inflate(padding, padding))
+                result.append(tuple(slot))
+                continue
         rect = pg.Rect(preferred).clamp(bounds)
         for dx, dy in marker_offsets():
             candidate = pg.Rect(preferred).move(dx, dy)
@@ -270,6 +312,8 @@ def star_label_rects(app, map_rect):
     obstacles = []
     named_ids = []
     preferred = []
+    anchors = []
+    routes = ()
     for system in systems:
         x, y = app.star_pos(system)
         hole = system.kind == black_holes.KIND
@@ -281,12 +325,19 @@ def star_label_rects(app, map_rect):
             top = round(y)-height//2 if style == "clean" else round(y)-9
             offset = 36 if hole else round(24*scale) if style == "clean" else 17
             named_ids.append(system.id)
+            if style == "clean":
+                anchors.append((round(x), round(y)))
             preferred.append((round(x)+offset, top, width, height))
     obstacles.extend(app.map_overlays())
     if style == "clean":
         obstacles.extend(rect.inflate(4, 4) for _, rect, _ in compact_fleet_markers(app, map_rect))
+        systems_by_id = app.game.systems
+        segments = (map_rect.clipline(app.star_pos(systems_by_id[start]), app.star_pos(systems_by_id[end]))
+                    for _, start, end in _issued_courses(app.game, app))
+        routes = tuple(line for line in segments if line)
     rectangles = marker_layout(tuple(map_rect.inflate(-10, -10)),
-                               tuple(tuple(r) for r in obstacles), tuple(preferred))
+                               tuple(tuple(r) for r in obstacles), tuple(preferred),
+                               anchors=tuple(anchors), routes=routes)
     return {sid: pg.Rect(rect) for sid, rect in zip(named_ids, rectangles)}
 
 
