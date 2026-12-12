@@ -194,7 +194,8 @@ class App:
         self.load_rows=[]
         self.load_page=0
         self.audio=Audio(enabled=not capture)
-        self.audio.apply_music(self.settings["music"],self.settings["music_volume"])
+        if self.screen!="splash":
+            self.audio.apply_music(self.settings["music"],self.settings["music_volume"])
         if self.settings["fullscreen"] and not capture:
             self.set_fullscreen(True)
         self.render()
@@ -3559,6 +3560,15 @@ class App:
                 regions_dirty=True
 
     def run(self):
+        if self.screen=="splash" and not self.capture:
+            from . import opening
+            opening.play(self)
+            if not self.running:
+                return
+            self.audio.apply_music(self.settings["music"],self.settings["music_volume"])
+            self.splash_started=self.time
+            self.clock.tick()  # The movie uses its own clock. Give Atlas its full duration.
+            self.render()
         self.present()
         while self.running:
             elapsed=min(self.clock.tick(60)/1000,.1)

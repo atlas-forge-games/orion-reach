@@ -15,8 +15,17 @@ extract the archive, or clone the repository. Open the folder containing `main.p
 - On **Windows**, double-click `launch.bat`. The launcher also checks GitHub for game updates at startup.
 - On **macOS or Linux**, open a terminal in that folder and run `sh launch.sh`.
 
-Both launchers create a local Python environment and install pygame-ce on first
-use. From the main menu, choose **New Game**, pick a civilization, set the galaxy
+Both launchers create a local Python environment and install pygame-ce and PyAV.
+For a manual installation or upgrade, run `python -m pip install -r requirements.txt`
+in your game environment.
+
+The 12-second opening film plays first, followed by the Atlas Forge Games
+credit and the main menu. Press a key or left-click to skip the current sequence.
+F11 toggles fullscreen during the film. Use `python main.py --skip-intro` to
+skip both sequences. The film uses the music setting and volume. If playback
+is unavailable, the game continues to the studio credit.
+
+From the main menu, choose **New Game**, pick a civilization, set the galaxy
 size and number of rivals, then choose **Begin expedition**.
 
 ## Local hot seat

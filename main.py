@@ -29,7 +29,7 @@ def main():
     parser.add_argument("--balance", type=Path, default=Path(__file__).resolve().parent / "balance.json",
                         help="balance profile for new campaigns; defaults to balance.json next to main.py")
     parser.add_argument("--headless", action="store_true", help="use SDL's dummy video/audio drivers")
-    parser.add_argument("--skip-intro", action="store_true", help="go straight to the menu without the studio splash")
+    parser.add_argument("--skip-intro", action="store_true", help="go straight to the menu, skipping the movie and studio splash")
     parser.add_argument("--screenshot", type=Path, help="render one screen to PNG, then exit")
     parser.add_argument("--screen", choices=("splash", "menu", "race_select", "setup", "load", "settings", "galaxy", "system", "unexplored", "exploration", "planet", "production", "colony", "empire", "shipyard", "fleets", "fleet", "fleet_course", "rival", "diplomacy", "research", "combat", "designer", "design_combat", *GUARDIAN_PREVIEWS, *GROUND_PREVIEWS, *TOMB_PREVIEWS, *VARKESH_PREVIEWS, "objectives", "result", "about"), default="menu")
     args = parser.parse_args()
@@ -40,7 +40,7 @@ def main():
     try:
         import pygame
     except ImportError:
-        raise SystemExit("Install the dependency first: python -m pip install -r requirements.txt")
+        raise SystemExit("Install the dependencies first: python -m pip install -r requirements.txt")
     from orion import balance
     try:
         balance.configure(args.balance)

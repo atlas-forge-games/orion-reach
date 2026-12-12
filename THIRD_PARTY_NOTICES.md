@@ -9,6 +9,7 @@ executable. No third-party component is relicensed by this file.
 | --- | --- | --- |
 | DejaVu fonts | Bundled in `assets/fonts/` | Bitstream Vera terms and public-domain DejaVu changes; preserve [the supplied notice](assets/fonts/LICENSE-DejaVu.txt). |
 | pygame-ce 2.5.8 | Installed separately using `requirements.txt` | GNU LGPL 2.1; retain the upstream license, notices and applicable distribution/source obligations when packaging it. |
+| PyAV | Installed separately for MP4 playback | See the [PyAV distribution](https://pypi.org/project/av/) and the notices for the FFmpeg libraries in the installed build. |
 | Python | Installed separately to run the project | PSF and other applicable Python distribution notices; preserve them if the runtime is bundled. |
 | Distant Stars | `assets/audio/distant-stars.mp3` | Suno-generated recording credited to `alexander_kies`; permissions are documented separately in [the soundtrack record](assets/audio/README.md). |
 

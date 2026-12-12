@@ -31,6 +31,14 @@ factual references and unofficial mod compatibility labels are permitted.
 
 Reference: [OpenAI Europe Terms of Use](https://openai.com/policies/eu-terms-of-use/).
 
+## Opening film
+
+`assets/video/intro.mp4` is the 12-second *Age of the Stars* opening film.
+It combines the existing game logo with a procedurally rendered planet and
+fleet, an original score and synthesized flight effects. The orchestral parts
+were rendered with FluidSynth and the TimGM6mb soundfont. The game ships the
+finished recording and does not require the soundfont or the renderer.
+
 ## Music
 
 `assets/audio/distant-stars.mp3` is **Distant Stars**, credited in the game to
