@@ -355,7 +355,12 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
         self.click("star_0")
         self.assertTrue(self.app.map_order_ids)
         self.assertFalse(self.app.notice_error)
-        self.click_position((78, 739))
+        # Look for empty chart space at this window size. A fixed coordinate
+        # can become a real destination when the map viewport changes.
+        chart = self.app.map_rect.inflate(-20, -20)
+        blank = next((x, chart.centery) for x in range(chart.left, chart.right, 10)
+                     if not any(b.rect.collidepoint(x, chart.centery) for b in self.app.buttons))
+        self.click_position(blank)
         self.assertFalse(self.app.fleet_popup)
         self.assertTrue(all(not s.in_transit for s in self.app.game.ships))
         self.click("map_fleet_1")

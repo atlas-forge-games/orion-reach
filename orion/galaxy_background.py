@@ -6,7 +6,7 @@ from math import ceil, sin, tau
 import pygame as pg
 
 from .display import Canvas
-from .ui import ASSETS, panel
+from .ui import ASSETS
 
 BACKGROUND_PATH = ASSETS / "backgrounds" / "galaxy-v2.png"
 MAP_COLOR = (7, 17, 25)
@@ -114,9 +114,9 @@ def camera_artwork(size, zoom, offset_x, offset_y):
 
 def draw_galaxy_background(surface, rect, enabled=True, camera=None, *, atlas=False, time=0):
     """Retain the plain map when disabled or when the optional image is absent."""
-    panel(surface, rect, MAP_COLOR)
+    surface.fill(MAP_COLOR, rect)
     if enabled:
-        interior = pg.Rect(rect).inflate(-4, -4)
+        interior = pg.Rect(rect)
         if atlas and _draw_atlas(surface, interior, camera, time):
             return
         zoomed = camera is not None and camera.zoom > 1

@@ -23,3 +23,12 @@ and white stellar coronas, a neutral halo tinted by the known owners, a pair
 of engine plumes for a northbound ship and a glint for the selection compass.
 The game rotates the exhaust with the ship and draws it only on visible
 flights. The sprites carry no position or campaign data.
+
+## Galaxy interface
+
+The system panel uses two procedural sprite sheets. `system-stars.png` holds
+five stellar portraits in a vertical strip. `system-worlds.png` holds nine
+globe portraits on a three-by-three grid. `command-icons.svg` is a strip of
+original 24-unit line drawings. The tile order is defined in
+`orion/galaxy_chrome.py`. Pygame caches each drawing at its displayed size.
+Names, ownership, totals, arrival times and controls come from the campaign.

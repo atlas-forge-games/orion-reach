@@ -4,8 +4,7 @@ from dataclasses import dataclass
 
 import pygame as pg
 
-from .ui import INK, text
-from .galaxy_console import console_frame
+from .galaxy_chrome import RULE, centered, plate
 
 MIN_ZOOM = 1.0
 MAX_ZOOM = 4.0
@@ -124,6 +123,8 @@ def handle_map_input(app, event, rect):
             app.map_drag = (event.button, event.pos)
             return True
     if event.type == pg.MOUSEWHEEL and rect.collidepoint(app.mouse):
+        if app.resource_popup and app.resource_popup[1].collidepoint(app.mouse):
+            return True
         horizontal = getattr(event, "x", 0)
         if pg.key.get_mods() & pg.KMOD_SHIFT:
             app.map_camera.pan(-horizontal*60, event.y*60, rect)
@@ -168,18 +169,22 @@ def update_map_input(app, elapsed, rect):
 def draw_map_navigation(app):
     """Overlay only the corners, leaving stars between the controls interactive."""
     tools = app.galaxy_layout.camera_tools
-    console_frame(app.canvas, tools, compact=True)
-    app.button("map_toolbar", "", tools, lambda: None, "hotspot")
-    x, y = tools.x+3, tools.y+3
-    app.button("map_zoom_out", "−", (x, y, 29, 27), lambda: app.zoom_map(-1),
-               "tab", enabled=app.map_camera.zoom > MIN_ZOOM)
-    text(app.canvas, f"{app.map_camera.zoom*100:.0f}%", (x+35, y+4), 14, INK, "mono")
-    app.button("map_zoom_in", "+", (x+82, y, 29, 27), lambda: app.zoom_map(1),
-               "tab", enabled=app.map_camera.zoom < MAX_ZOOM)
-    app.button("map_fit", "Fit", (x+116, y, 46, 27), app.fit_map, "tab")
-    app.button("map_center", "Center", (x+167, y, 74, 27), app.center_map, "tab")
+    plate(app.canvas, tools, "tool")
+    app.button("map_toolbar", "", tools, lambda: None, "chart_region")
+    x, y = tools.x+2, tools.y+2
+    centered(app.canvas, f"{app.map_camera.zoom*100:.0f}%", x+58, tools.centery, 14)
+    pg.draw.line(app.canvas, RULE, (x+118, y+5), (x+118, y+25))
+    for key, label, offset, icon, shortcut, action, enabled in (
+        ("zoom_out", "Zoom out", 0, "minus", "−", lambda: app.zoom_map(-1), app.map_camera.zoom > MIN_ZOOM),
+        ("zoom_in", "Zoom in", 82, "plus", "+", lambda: app.zoom_map(1), app.map_camera.zoom < MAX_ZOOM),
+        ("fit", "Fit galaxy", 121, "fit", "Home", app.fit_map, True),
+        ("center", "Center selection", 158, "center", "C", app.center_map, True),
+    ):
+        app.button("map_"+key, label, (x+offset, y, 36, tools.h-4), action,
+                   "chart_camera", icon=icon, shortcut=shortcut, enabled=enabled)
     if app.show_sensor_control():
-        app.button("sensor_overlay", "Sensors · S", app.galaxy_layout.sensors, app.toggle_sensors,
-                   "primary" if app.show_sensors else "tab")
-    app.button("toggle_inspector", "Show panel" if app.inspector_collapsed else "Hide panel",
-               app.galaxy_layout.panel_toggle, app.toggle_inspector, "tab")
+        app.button("sensor_overlay", "Sensors", app.galaxy_layout.sensors, app.toggle_sensors,
+                   "chart_active" if app.show_sensors else "chart_tool", icon="radar", shortcut="S")
+    toggle = app.button("toggle_inspector", "Show panel" if app.inspector_collapsed else "Hide panel",
+                        app.galaxy_layout.panel_toggle, app.toggle_inspector, "chart_tool", icon="panel")
+    app.canvas.text_regions.append((toggle.rect, toggle.label))

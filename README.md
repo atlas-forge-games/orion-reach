@@ -35,6 +35,14 @@ Brighter names and colored rings mark known holdings. A blue engine trail
 appears once a fleet starts travelling. Its position advances on **End turn**.
 Scroll to zoom and drag empty space with the right mouse button to pan.
 
+Hover over the resource bar for a breakdown. Click a resource to open its
+report, or click population to see your colonies. The system panel shows
+population alongside the planet name and habitability in a separate column.
+Select a planet to inspect it. Use the fleet row to inspect ships in orbit or
+on approach. When several fleets are present, the count cycles through them.
+The panel icon beside **Sensors** expands the map. The year and turn sit
+next to **End turn**.
+
 In **Settings → Graphics**, turn off **Animated effects** to freeze the lighting
 and nebula drift, or turn off **Galaxy background** for a plain chart.
 Choose **Classic** under **Settings → Interface** for the original map style.

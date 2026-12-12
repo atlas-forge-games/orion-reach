@@ -18,7 +18,7 @@ from orion.galaxy_fleet_view import star_label_rects
 from orion.galaxy_labels import LABEL_FAMILY, LABEL_SIZE, draw_system_label, label_bands, label_size, system_label
 from orion.galaxy_style import map_style
 from orion.model import Ship
-from orion.ui import font, text_image
+from orion.ui import font, text, text_image
 from scenarios import fixed_start_game as new_game
 
 
@@ -158,17 +158,29 @@ class GalaxyHudTests(unittest.TestCase):
         hungry.population, hungry.farmers, hungry.scientists = 5, 0, 0
         income, research = game.empire_rates
         game.credits, game.research = 1234, 87
-        with patch("orion.ui.text_image", wraps=text_image) as drawn:
+        self.app.render()
+        # The compact bar separates the amount from its change. Check each
+        # card independently, since food and income both happen to be +9.
+        credits, science, food = self.app.galaxy_layout.cards[:3]
+        with patch("orion.galaxy_hud.text", wraps=text) as labels:
             self.app.render()
-        values = [call.args[0] for call in drawn.call_args_list]
-        self.assertIn("1,234 CR", values)
-        self.assertIn("87 RP", values)
-        self.assertIn(f"{income:+,} CR net / turn", values)
-        self.assertIn(f"Idle · {research:+,} RP / turn", values)
-        self.assertIn("+9 / turn", values)
+        def card_values(rect):
+            return [str(c.args[1]) for c in labels.call_args_list if rect.collidepoint(c.args[2])]
+        self.assertEqual(card_values(credits), ["CREDITS", "1,234", f"{income:+,} / turn"])
+        self.assertEqual(card_values(science), ["RESEARCH", "87 RP", "Idle"])
+        self.assertEqual(card_values(food), ["FOOD", "+9", "1 local shortage"])
+        self.app.mouse, self.app.keyboard_mode = science.center, False
+        self.app.render()
+        self.app.time += .4
+        with patch("orion.ui.text_image", wraps=text_image) as hover:
+            self.app.render()
+        self.assertIn(f"{research:+,} RP", [c.args[0] for c in hover.call_args_list])
+        self.click("credit_report")
+        self.assertIn(f"{income:+,} CR net / turn", self.app.dialog["body"])
+        self.click("dialog_cancel")
         self.click("food_report")
         self.assertIn("22 made / 13 used", self.app.dialog["body"])
-        self.assertIn("1 local shortage", values)
+        self.assertIn("1 local shortage", self.app.dialog["body"])
 
     def test_only_explored_system_names_reserve_map_space(self):
         self.app.game = new_game(seed=116545103, galaxy_size="Expansive", rival_count=5, fog_of_war=True)

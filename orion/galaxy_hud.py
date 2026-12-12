@@ -2,14 +2,12 @@
 
 import pygame as pg
 
-from .branding import draw_game_brand
-from .colony_icons import ICON_COLORS, scaled_resource_art
+from . import GAME_TITLE, hyperlanes, news
+from .branding import game_crest
+from .galaxy_chrome import GREEN, LIGHT, MIST, RULE, centered, gradient, icon, plate
+from .colony_icons import scaled_resource_art
 from .display import Canvas
-from .galaxy_console import DIVIDER, console_panel
 from .empire import summarize_empire
-from . import news
-from .research import TECHNOLOGIES
-from . import hyperlanes
 from .treasury import BANKRUPTCY_LIMIT, INTEREST_PERCENT
 from .ui import CYAN, GOLD, INK, MUTED, RED, font, shorten, text
 
@@ -51,104 +49,228 @@ def card_action(app, key, rect, action, hint):
 
 
 def draw_identity(app, caption):
-    r = app.galaxy_layout.identity
-    game, surface = app.game, app.canvas
-    slots = (r, *app.galaxy_layout.cards)
-    console_panel(surface, r.unionall(slots))
-    for slot in slots:
-        if slot.x > r.x:
-            pg.draw.line(surface, DIVIDER, (slot.x-5, slot.y+7), (slot.x-5, slot.bottom-7))
-        if slot.y > r.y:
-            pg.draw.line(surface, DIVIDER, (slot.x+6, slot.y-3), (slot.right-6, slot.y-3))
-    x = r.x+8
-    draw_game_brand(surface, (x, r.y, r.w-10, 21))
-    text(surface, shorten(game.empire_name, r.w-16, 16, "title"), (x, r.y+21), 16, INK, "title")
-    text(surface, f"Year {game.year} · Turn {game.turn}", (x, r.y+40), 14, CYAN)
-    text(surface, shorten(caption, r.w-16, 14), (x, r.y+56), 14, MUTED)
+    surface, r = app.canvas, app.galaxy_layout.identity
+    band = r.unionall(app.galaxy_layout.cards)
+    gradient(surface, band)
+    surface.fill(RULE, (0, band.bottom-1, band.w, 1))
+    surface.fill(GOLD, (0, band.bottom-1, r.w, 1))
+    for slot in app.galaxy_layout.cards:
+        if slot.x:
+            surface.fill(RULE, (slot.x, slot.y+14, 1, slot.h-28))
+        if slot.y:
+            surface.fill(RULE, (slot.x, slot.y, slot.w, 1))
+    side = min(r.h-10, max(30, r.w-180))
+    mark = pg.Rect(r.x+10, r.centery-side//2, side, side)
+    pixels = surface.rect(mark)
+    crest = game_crest(pixels.size)
+    if crest:
+        pg.Surface.blit(surface, crest, crest.get_rect(center=pixels.center))
+    x = mark.right+7
+    width = r.right-x-6
+    name = GAME_TITLE.upper()
+    size = 17 if width >= 205 else 14
+    spacing = int(font(size, "title").size(name)[0]+len(name) <= width-4)
+    text(surface, shorten(name, width, size, "title"), (x, r.centery-22), size, GOLD, "title", spacing)
+    text(surface, shorten(caption, width, 14), (x, r.centery+2), 14, (206, 221, 236))
+
+
+def _metric(surface, r, kind, title, value, detail, color, active):
+    if active:
+        gradient(surface, r, LIGHT)
+        surface.fill(GOLD, (r.x, r.bottom-2, r.w, 2))
+    margin = 17 if r.w >= 210 else 10 if r.w >= 180 else 7
+    size = 34 if r.w >= 210 else 29 if r.w >= 180 else 24
+    x = r.x+size+2*margin
+    room = r.right-x-8
+    art = scaled_resource_art(kind, round(size*surface.scale))
+    px = surface.point((r.x+margin+size//2, r.centery))
+    pg.Surface.blit(surface, art, art.get_rect(center=px))
+    label_color = RED if "DEBT" in title else MIST
+    if detail == "Bankruptcy next turn!" and font(14).size(detail)[0] > room:
+        detail = "Bankruptcy risk"
+    if r.w < 180:
+        text(surface, shorten(title, r.w-13, 14, "sans_bold"), (r.x+8, r.y+5), 14, label_color, "sans_bold")
+        text(surface, shorten(value, room, 18, "sans_bold"), (x, r.centery-11), 18, INK, "sans_bold")
+        text(surface, shorten(detail, r.w-13, 14), (r.x+8, r.bottom-22), 14, color)
+        return
+    spacing = int(font(14, "sans_bold").size(title)[0]+len(title) < room-8)
+    text(surface, shorten(title, room, 14, "sans_bold"), (x, r.centery-24), 14,
+         label_color, "sans_bold", spacing)
+    available = room-font(14).size(detail)[0]-13
+    value_size = next((s for s in (22, 19, 17) if font(s, "sans_bold").size(value)[0] <= available), 16)
+    if font(value_size, "sans_bold").size(value)[0] > available:
+        # Keep debt, shortages and long stockpiles readable on separate lines.
+        text(surface, shorten(value, room, 16, "sans_bold"), (x, r.centery-8), 16, INK, "sans_bold")
+        text(surface, shorten(detail, room, 14), (x, r.centery+10), 14, color)
+    else:
+        amount = text(surface, value, (x, r.centery+8-value_size//2), value_size, INK, "sans_bold")
+        left = amount.right+11
+        if detail == "Idle" and r.right-left > 45:
+            pg.draw.circle(surface, GOLD, (left+1, r.centery+11), 3)
+            left += 10
+        text(surface, detail, (left, r.centery+3), 14, color)
 
 
 def draw_galaxy_header(app):
-    game, surface = app.game, app.canvas
+    """Return a live, optional hover report to paint after the map and its controls."""
+    game, surface, layout = app.game, app.canvas, app.galaxy_layout
     report = summarize_empire(game)
-    credits, research, food, resources, energy = app.galaxy_layout.cards
-    unit = "mothership" if game.race_id == "wanderers" else "colony"
-    plural = "motherships" if game.race_id == "wanderers" else "colonies"
-    draw_identity(app, f"{report.colonies} {unit if report.colonies == 1 else plural} · {report.population:,} B population")
-
+    draw_identity(app, game.empire_name)
+    unit, plural = ("mothership", "motherships") if game.race_id == "wanderers" else ("colony", "colonies")
+    homes = f"{report.colonies} {unit if report.colonies == 1 else plural}"
     bankrupt = game.credits+report.income <= BANKRUPTCY_LIMIT
     income = f"{report.income:+,} CR net / turn"
-    resource_card(surface, credits, "credits", "CREDITS · DEBT" if game.credits < 0 else "CREDITS", f"{game.credits:,} CR",
-                  "Bankruptcy next turn!" if bankrupt else income, RED if game.credits < 0 else ICON_COLORS["credits"],
-                  detail_color=RED if bankrupt or report.income < 0 else MUTED)
     budget = (f"{report.gross_income:,} CR gross income. Upkeep {report.maintenance:,} CR, including "
               f"{game.fleet_maintenance():,} CR for ships. Interest {report.interest:,} CR. {income}.")
     if game.credits < 0:
         budget += f" Debt costs {INTEREST_PERCENT}% per turn. Bankruptcy at {BANKRUPTCY_LIMIT:,} CR."
-    card_action(app, "credit_report", credits, lambda: app.show_resource_detail("Credit budget", budget, "credit_report"),
-                "Open the credit budget and upkeep breakdown.")
+    ledger = [("Gross income", f"{report.gross_income:+,} CR"), ("Upkeep", f"{-report.maintenance:,} CR")]
+    if report.interest:
+        ledger.append(("Interest", f"{-report.interest:,} CR"))
+    if bankrupt:
+        ledger.append(("Bankruptcy", "Next turn"))
+    ledger.append(("Net per turn", f"{report.income:+,} CR"))
 
+    project = game.technology.project
     active = game.research_state().active
-    idle = game.technology.project is None
-    rate = f"{report.research:+,} RP / turn"
-    resource_card(surface, research, "research", "RESEARCH · R", f"{game.research:,} RP",
-                  ("Idle · " if idle else "")+rate, ICON_COLORS["research"], detail_color=GOLD if idle else MUTED)
     diverted = sum(hyperlanes.allocations(game, "player").values())
-    project = game.technology.project.name if game.technology.project else "No active project"
-    card_action(app, "open_research", research, app.open_research, project+(f" · {diverted} RP to hyperlanes" if diverted else ""))
-    if active:
-        app.technology_info_region(active, research)
-    if idle:
-        pg.draw.line(surface, GOLD, (research.x+11, research.bottom-1), (research.x+58, research.bottom-1), 2)
+    science = [("Project", project.name if project else "None selected")]
+    if diverted:
+        science.append(("Hyperlanes", f"{diverted:,} RP"))
+    science.append(("Per turn", f"{report.research:+,} RP"))
 
     def shortage(count):
         return f"{count} local shortage"+("s" if count != 1 else "")
+
+    food = report.food_produced-report.food_consumed
     supply = f"{report.food_produced:,} made / {report.food_consumed:,} used"
-    resource_card(surface, food, "food", "FOOD SURPLUS", f"{report.food_produced-report.food_consumed:+,} / turn",
-                  shortage(report.food_shortages) if report.food_shortages else supply, ICON_COLORS["food"],
-                  detail_color=RED if report.food_shortages else MUTED)
     local = shortage(report.food_shortages) if report.food_shortages else "All colonies supplied"
     food_detail = f"{supply} per turn. {local}. Food is supplied locally."
-    card_action(app, "food_report", food, lambda: app.show_resource_detail("Food supply", food_detail, "food_report"),
-                "View food production, consumption and local shortages.")
-    net = f"{report.resources:+,} RES / turn"
-    resource_card(surface, resources, "resources", "RESOURCES", f"{game.resources:,} RES", net, ICON_COLORS["resources"])
-    stocks = f"{game.resources:,} RES stored. {net} after fuel used for power generation."
-    card_action(app, "resource_report", resources, lambda: app.show_resource_detail("Resource stockpile", stocks, "resource_report"),
-                "View resource reserves and net production.")
-    resource_card(surface, energy, "energy", "LOCAL ENERGY", f"{report.energy_generated:,}/{report.energy_demand:,}",
-                  shortage(report.energy_shortages) if report.energy_shortages else "Generated / needed", ICON_COLORS["energy"],
-                  detail_color=RED if report.energy_shortages else MUTED)
-    def show_energy():
+    stocks = f"{game.resources:,} RES stored. {report.resources:+,} RES / turn after fuel used for power generation."
+
+    def show_empire(energy=False):
         app.open_empire()
-        app.empire_filter = "power" if report.energy_shortages else "all"
-    card_action(app, "energy_report", energy, show_energy, "Open the colony energy report.")
+        app.empire_filter = "power" if energy and report.energy_shortages else "all"
+
+    def change(n):
+        return GREEN if n > 0 else RED if n < 0 else MIST
+
+    hover = None
+    slots = iter(layout.cards)
+
+    def card(key, kind, label, amount, detail, color, action, title, rows, link):
+        nonlocal hover
+        rect = next(slots)
+        button = app.button(key, "", rect, action, "chart_region")
+        over = app.is_active(button)
+        inside = (app.resource_popup and app.resource_popup[0] == key
+                  and app.resource_popup[1].collidepoint(app.mouse))
+        if (over or inside) and not (app.keyboard_mode or app.dialog or app.map_drag):
+            hover = (button, title, rows, link)
+        _metric(surface, rect, kind, label, amount, detail, color, over or inside)
+        return rect
+
+    card("credit_report", "credits", "CREDITS · DEBT" if game.credits < 0 else "CREDITS", f"{game.credits:,}",
+         "Bankruptcy next turn!" if bankrupt else f"{report.income:+,} / turn", RED if bankrupt else change(report.income),
+         lambda: app.show_resource_detail("Credit budget", budget, "credit_report"), "Credit budget", ledger,
+         "Open credit report")
+    research = card("open_research", "research", "RESEARCH", f"{game.research:,} RP",
+                    f"{report.research:+,} / turn" if project else "Idle", GREEN if project else GOLD,
+                    app.open_research, "Research", science, "Open research  ·  R")
+    if active:
+        app.technology_info_region(active, research)
+    card("food_report", "food", "FOOD", f"{food:+,}", local if report.food_shortages else "/ turn",
+         RED if report.food_shortages else MIST,
+         lambda: app.show_resource_detail("Food supply", food_detail, "food_report"), "Food supply",
+         [("Produced", f"{report.food_produced:,}"), ("Consumed", f"{report.food_consumed:,}"),
+          ("Local shortages", str(report.food_shortages))], "Open food report")
+    card("resource_report", "resources", "RESOURCES", f"{game.resources:,}", f"{report.resources:+,} / turn",
+         change(report.resources), lambda: app.show_resource_detail("Resource stockpile", stocks, "resource_report"),
+         "Resources", [("Stored", f"{game.resources:,} RES"), ("After fuel", f"{report.resources:+,} / turn")],
+         "Open resource report")
+    card("energy_report", "energy", "ENERGY", f"{report.energy_generated:,}",
+         shortage(report.energy_shortages) if report.energy_shortages else f"{report.energy_demand:,} needed",
+         RED if report.energy_shortages else MIST, lambda: show_empire(True), "Local energy",
+         [("Generated", f"{report.energy_generated:,}"), ("Needed", f"{report.energy_demand:,}"),
+          ("Local shortages", str(report.energy_shortages))], "View colony power")
+    card("population_report", "population", "POPULATION", f"{report.population:,} B", homes, MIST, show_empire,
+         "Population", [("Population", f"{report.population:,} B"), (plural.capitalize(), str(report.colonies))],
+         "Open empire  ·  I")
+    return hover
+
+
+def draw_resource_popup(app, hover):
+    surface = app.canvas
+    app.resource_popup = None
+    if not hover:
+        app.resource_hover = None
+        return
+    button, title, rows, link = hover
+    if not app.resource_hover or app.resource_hover[0] != button.key:
+        app.resource_hover = button.key, app.time
+    if app.time-app.resource_hover[1] < .25:
+        return
+    anchor = button.rect
+    top = app.galaxy_layout.chart.top
+    rect = pg.Rect(min(anchor.x, surface.get_width()-297), top+6, 290, 92+27*len(rows))
+    # Include the short gap so the pointer can travel from the metric to its report.
+    hit = pg.Rect(rect.x, top, rect.w, rect.bottom-top)
+    app.resource_popup = button.key, hit
+    # Tooltips from covered planets or map controls must not replace the report.
+    if hit.collidepoint(app.mouse):
+        surface.text_regions.clear()
+    app.button("details_"+button.key, link, hit, button.action, "chart_region")
+    plate(surface, rect, "action", pressed=app.pressed == "details_"+button.key)
+    x, right = rect.left+17, rect.right-17
+    cx = min(right, max(x, anchor.centerx))
+    pg.draw.polygon(surface, (24, 47, 67), [(cx-10, rect.top+1), (cx, top), (cx+10, rect.top+1)])
+    text(surface, title.upper(), (x, rect.y+13), 14, GOLD, "sans_bold", 1)
+    pg.draw.line(surface, RULE, (x, rect.y+41), (right, rect.y+41))
+    for index, (name, value) in enumerate(rows):
+        y = rect.y+50+27*index
+        last = index == len(rows)-1
+        if last:
+            pg.draw.line(surface, RULE, (x, y-4), (right, y-4))
+        text(surface, name, (x, y), 14, INK if last else MUTED, "sans_bold" if last else "sans")
+        color = INK
+        if name == "Bankruptcy" or (name == "Local shortages" and value != "0") or (last and value.startswith("-")):
+            color = RED
+        elif last and value.startswith("+"):
+            color = GREEN
+        room = right-x-font(14, "sans_bold").size(name)[0]-10
+        text(surface, shorten(value, room, 14, "sans_bold"), (right, y), 14, color, "sans_bold", right=True)
+    text(surface, link, (x, rect.bottom-30), 14, CYAN)
+    icon(surface, "out", (right-6, rect.bottom-21), 17, CYAN)
 
 
 def draw_galaxy_commands(app, *, compact=False):
-    game = app.game
-    # The observer's separate report shares the actions but has its own footer.
+    game, surface = app.game, app.canvas
     if compact:
         rects = tuple(pg.Rect(64+i*104, 813, 100, 61) for i in range(7))
     else:
-        rects = app.galaxy_layout.commands
-        dock = rects[0].unionall((*rects, app.galaxy_layout.end_turn))
-        if app.galaxy_layout.galaxy_link is not None:
-            dock.union_ip(app.galaxy_layout.galaxy_link)
-        console_panel(app.canvas, dock, accent=(69, 128, 150))
+        layout = app.galaxy_layout
+        rects = layout.commands
+        y = rects[0].y-1
+        gradient(surface, pg.Rect(0, y, layout.size[0], layout.size[1]-y))
+        surface.fill(RULE, (0, y, layout.size[0], 1))
+        clock = layout.clock
+        surface.fill(RULE, (clock.x, clock.y+12, 1, clock.h-24))
+        centered(surface, f"YEAR {game.year}", clock.centerx, clock.centery-10, 14, MIST)
+        centered(surface, f"Turn {game.turn}", clock.centerx, clock.centery+9, 15)
     unread = news.unread_count(game)
-    for index, (key, label, method, icon, shortcut) in enumerate(NAVIGATION):
+    for index, (key, label, method, symbol, shortcut) in enumerate(NAVIGATION):
         if game.is_observer and key == "open_empire":
             label = "Empires"
         badge = (str(min(unread, 99))+("+" if unread > 99 else "")) if key == "open_news" and unread else ""
         if key == "pause" and (app.fleet_popup or app.map_order_ids or app.route_ship_id is not None or app.sensor_contact_id is not None):
-            shortcut = "P"  # Escape closes the active map selection first.
+            shortcut = "P"
         rect = rects[index]
-        app.button(key, label, rect, getattr(app, method),
-                   "command_dock", icon=icon, shortcut=shortcut, badge=badge)
-    if not compact and app.galaxy_layout.galaxy_link is None:
-        end = app.galaxy_layout.end_turn
-        subtitle = f"Turn {game.turn+1} · Year {game.year+1}" if end.w >= 225 else ""
-        if end.w >= 225 and game.hotseat and game.hotseat.active == "player" and game.colony_systems("rival"):
-            subtitle = "Pass to Player 2"
-        app.button("end_turn", "End turn", end, app.advance_turn, "command_primary",
-                   subtitle=subtitle, icon="turn" if end.w >= 220 else "", shortcut="E" if end.w >= 157 else "")
+        if not compact and rect.x > 1:
+            surface.fill(RULE, (rect.x-1, rect.y+15, 1, rect.h-30))
+        app.button(key, label, rect, getattr(app, method), "command_dock",
+                   icon=symbol, shortcut=shortcut, badge=badge)
+    if not compact and layout.galaxy_link is None:
+        handoff = game.hotseat and game.hotseat.active == "player" and game.colony_systems("rival")
+        subtitle = "Pass to Player 2" if handoff else f"Turn {game.turn+1} · Year {game.year+1}"
+        app.button("end_turn", "Pass to P2" if handoff else "End turn", layout.end_turn,
+                   app.advance_turn, "command_primary", subtitle=subtitle, shortcut="E")

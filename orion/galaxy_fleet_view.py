@@ -13,6 +13,7 @@ from .frame_cache import cached_in_frame
 from .model import PLAYER, RIVAL
 from .galaxy_labels import label_size, system_label
 from .galaxy_console import console_panel, header_plate
+from .galaxy_chrome import PANEL as CHART_PANEL, RULE, gradient
 from .galaxy_style import clean_map, map_style
 from . import galaxy_light
 from .galaxy_star_art import star_hit_radius, star_zoom_scale
@@ -552,7 +553,7 @@ def draw_fleet_popup(app):
 
     pane = app.galaxy_layout.inspector
     columns = PICKER_COLUMNS
-    gap, margin, header = 6, 10, 52
+    gap, margin, header = 6, 12, 81
     width = min(pane.w, 2*margin+columns*84+(columns-1)*gap)
     tile_w = (width-2*margin-(columns-1)*gap)//columns
     rows = (min(len(ships), PICKER_SHIPS_PER_PAGE)+columns-1)//columns
@@ -563,12 +564,21 @@ def draw_fleet_popup(app):
     rect = pg.Rect(0, pane.y, width, header+grid_h+margin+pager_h)
     rect.centerx = pane.centerx
     app.fleet_popup_rect = rect
-    app.button("fleet_popup_panel", "", rect, lambda: None, "hotspot")
-    console_panel(surface, rect, accent=owner_color)
+    app.button("fleet_popup_panel", "", rect, lambda: None, "chart_region")
+    gradient(surface, pane, CHART_PANEL)
+    surface.fill(RULE, (pane.x, pane.y, 1, pane.h))
     title = "Fleet in transit" if first.in_transit else f"Fleet at {game.system_name(first.system_id)}"
-    header_plate(surface, (rect.x+5, rect.y+8, width-61, 36), title, color=INK, size=20)
+    x = rect.x+margin
+    text(surface, shorten(title, width-69, 21, "title"), (x, rect.y+13), 21, INK, "title")
+    summary = game.empire_name_for(first.owner)
+    if editable:
+        summary = f"{len(app.fleet_selected_ids)} / {len(ships)} selected"
+    elif first.in_transit and visible_course(app, first):
+        summary = f"{game.system_name(first.destination)} · Arrives in {turn_label(first.turns_remaining)}"
+    text(surface, shorten(summary, width-30, 14), (x, rect.y+45), 14, CYAN if editable else MUTED)
+    surface.fill(RULE, (x, rect.y+70, width-2*margin, 1))
     close = pg.Rect(rect.right-43, rect.y+11, 31, 31)
-    app.button("fleet_popup_close", "", close, app.close_fleet_popup)
+    app.button("fleet_popup_close", "", close, app.close_fleet_popup, "chart_tool")
     x, y = close.center
     pg.draw.line(surface, INK, (x-4, y-4), (x+4, y+4))
     pg.draw.line(surface, INK, (x-4, y+4), (x+4, y-4))
@@ -582,9 +592,9 @@ def draw_fleet_popup(app):
     if pages > 1:
         y = rect.y+header+grid_h+10
         app.button("fleet_page_previous", "←", (rect.centerx-83, y, 44, 30),
-                   lambda: app.change_manifest_page(-1), enabled=app.manifest_page > 0)
+                   lambda: app.change_manifest_page(-1), "chart_tool", enabled=app.manifest_page > 0)
         app.button("fleet_page_next", "→", (rect.centerx+39, y, 44, 30),
-                   lambda: app.change_manifest_page(1), enabled=app.manifest_page+1 < pages)
+                   lambda: app.change_manifest_page(1), "chart_tool", enabled=app.manifest_page+1 < pages)
         label = f"{app.manifest_page+1}/{pages}"
         text(surface, label, (rect.centerx-font(14).size(label)[0]//2, y+6), 14, MUTED)
 

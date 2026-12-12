@@ -71,7 +71,7 @@ from .galaxy_fleet_view import FLEET_SHIPS_PER_PAGE, PICKER_SHIPS_PER_PAGE, draw
 from .galaxy_system_view import PLANETS_PER_PAGE, draw_system_panel, system_entries, entry_key
 from .motherships import visible_at
 from .galaxy_layout import DEFAULT_LAYOUT, GalaxyLayout
-from .galaxy_hud import draw_galaxy_header, draw_galaxy_commands
+from .galaxy_hud import draw_galaxy_header, draw_galaxy_commands, draw_resource_popup
 from .galaxy_background import draw_galaxy_background
 from .galaxy_camera import GalaxyCamera, clear_gesture, draw_map_navigation, handle_map_input, update_map_input
 from .galaxy_labels import draw_system_label, known_owners
@@ -283,6 +283,7 @@ class App:
             self.map_order_ids=()
             self.fleet_popup=False
         self.screen=screen
+        self.resource_hover=self.resource_popup=None
         self.last_production_click=None
         self.production_cards.clear()
         self.clear_worker_selection()
@@ -475,6 +476,7 @@ class App:
     def reset_fleet_view(self):
         self.map_camera=GalaxyCamera()
         self.galaxy_layout=DEFAULT_LAYOUT
+        self.resource_hover=self.resource_popup=None
         self.inspector_collapsed=False
         self.map_drag=None
         self.map_pan_keys=set()
@@ -485,6 +487,8 @@ class App:
         self.planet_return="system"
         self.galaxy_planet_page=0
         self.galaxy_page_system=None
+        self.fleet_page_system=None
+        self.orbit_page=0
         self.system_mothership_page=0
         self.system_mothership_system=None
         self.hyperlane_system=None
@@ -544,6 +548,8 @@ class App:
         return regions
 
     def map_background_at(self,point):
+        if self.resource_popup and self.resource_popup[1].collidepoint(point):
+            return False
         return self.map_rect.collidepoint(point) and not any(r.collidepoint(point) for r in self.map_overlays())
 
     def inspector_has_pages(self):
@@ -2925,10 +2931,13 @@ class App:
         self.buttons.append(b)
         active=self.is_active(b)
         if self.on_galaxy_chart() and not key.startswith("dialog_"):
-            style={"command_dock":"console_dock", "command_primary":"console_primary",
-                   "command":"console", "tab":"console_tool", "tab_active":"console_active",
+            style={"command_dock":"chart_dock", "command_primary":"chart_primary",
+                   "command":"chart_action", "tab":"console_tool", "tab_active":"console_active",
                    "normal":"console_tool", "primary":"console_active"}.get(style,style)
-        if style in ("title_primary", "title_menu"):
+        if style.startswith("chart_"):
+            from .galaxy_chrome import draw_button
+            draw_button(b if b.style==style else replace(b,style=style), self.canvas, active, active and self.pressed==key)
+        elif style in ("title_primary", "title_menu"):
             # The title screen uses artwork-backed controls. Keep app.button()
             # responsible for hit regions and actions, and change only drawing.
             from .title_screen import draw_title_button
@@ -3111,7 +3120,7 @@ class App:
             return
         style=map_style(self)
         compact=clean_map(self)
-        (draw_observer_header if state.is_observer else draw_galaxy_header)(self)
+        hover=(draw_observer_header if state.is_observer else draw_galaxy_header)(self)
         animated=self.settings["animated_background"]
         draw_galaxy_background(self.canvas,self.map_rect,self.settings["galaxy_background"],
                                self.map_camera,atlas=compact,time=self.time if animated else 0)
@@ -3185,8 +3194,6 @@ class App:
         if not state.is_observer and not self.fleet_popup and not self.map_order_ids and self.route_ship_id is None:
             draw_contacts(self,self.map_rect)
         self.canvas.set_clip(old_clip)
-        from .galaxy_console import console_frame
-        console_frame(self.canvas,self.galaxy_layout.chart.inflate(10,10),filled=False)
         draw_map_navigation(self)
         self.map_view_system=state.selected_system
         star=state.systems[preview]
@@ -3204,17 +3211,18 @@ class App:
         if self.show_map_order_strip():
             self.draw_map_order_strip(star,moving)
         draw_galaxy_commands(self)
+        draw_resource_popup(self,hover)
 
     def draw_map_order_strip(self,preview,ships):
         state=self.game
         bar=self.galaxy_layout.order_strip
-        from .galaxy_console import console_frame
-        console_frame(self.canvas,bar,compact=True)
-        self.button("map_order_strip","",bar,lambda:None,"hotspot")
+        from .galaxy_chrome import plate
+        plate(self.canvas,bar,"tool")
+        self.button("map_order_strip","",bar,lambda:None,"chart_region")
         close=pg.Rect(bar.right-92,bar.y+5,86,bar.h-10)
         single=self.route_ship_id is not None
         self.button("cancel_course" if single else "cancel_fleet_course","Cancel" if single else "Close",close,
-                    (lambda:self.go("fleets")) if single else self.cancel_map_order,"tab")
+                    (lambda:self.go("fleets")) if single else self.cancel_map_order,"chart_tool")
         available=close.left-bar.left-20
         if single:
             preview=state.systems[state.selected_system]
@@ -3496,7 +3504,8 @@ class App:
         page=self.pause_return if self.screen=="pause" else self.screen
         if self.on_galaxy_chart(page):
             system_view=page=="system"
-            layout_now=GalaxyLayout.fit(available,collapsed=self.inspector_collapsed,system_view=system_view)
+            layout_now=GalaxyLayout.fit(available,collapsed=self.inspector_collapsed,
+                                        system_view=system_view,observer=bool(self.game and self.game.is_observer))
             if self.map_rect!=layout_now.chart:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
