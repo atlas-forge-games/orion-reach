@@ -1,3 +1,9 @@
+# System zoom
+
+The short stereo cues in `zoom-in.wav` and `zoom-out.wav` were synthesized
+for this game from filtered noise and sine waves. The Sound effects option
+controls both cues. They play independently of the music.
+
 # Distant Stars
 
 - File: `distant-stars.mp3`

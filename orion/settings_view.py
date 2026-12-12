@@ -9,21 +9,22 @@ from .ui import CYAN, GOLD, INK, LINE, MUTED, arrow, font, panel, paragraph, tex
 
 
 SECTIONS = {
-    "graphics": ("Graphics", "Display mode and animated backgrounds.", "fullscreen"),
+    "graphics": ("Graphics", "Display mode, animated effects and system zoom.", "fullscreen"),
     "sound": ("Sound", "Music, volume and sound effects.", "music"),
     "gameplay": ("Gameplay", "Autosaving and campaign preferences.", "autosave"),
     "interface": ("Interface", "Text size, galaxy map style and colors.", "ui_scale_100"),
 }
 
 
-def toggle(app, key, label, description, y):
-    panel(app.canvas, (352, y, 1024, 104))
-    text(app.canvas, label, (380, y+18), 21, INK)
-    paragraph(app.canvas, description, (380, y+54), 760, 15, MUTED, 22)
-    app.button(key, "ON" if app.settings[key] else "OFF", (1192, y+28, 156, 48),
+def toggle(app, key, label, description, y, height=104):
+    panel(app.canvas, (352, y, 1024, height))
+    center = y + height//2
+    text(app.canvas, label, (380, center-34), 21, INK)
+    paragraph(app.canvas, description, (380, center+2), 760, 15, MUTED, 22)
+    app.button(key, "ON" if app.settings[key] else "OFF", (1192, center-24, 156, 48),
                lambda: app.toggle_setting(key))
     if app.settings[key]:
-        pg.draw.circle(app.canvas, CYAN, (1326, y+52), 4)
+        pg.draw.circle(app.canvas, CYAN, (1326, center), 4)
 
 
 def draw_overview(app):
@@ -56,9 +57,10 @@ def draw_sidebar(app):
 
 
 def draw_graphics(app):
-    toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320)
-    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 436)
-    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 552)
+    toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320, 88)
+    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 420, 88)
+    toggle(app, "system_zoom", "System zoom", "Zoom between the galaxy map and surveyed systems. Turn off to switch instantly.", 520, 88)
+    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 620, 88)
 
 
 def draw_sound(app):

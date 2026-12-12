@@ -73,6 +73,7 @@ from .motherships import visible_at
 from .galaxy_layout import DEFAULT_LAYOUT, GalaxyLayout
 from .galaxy_hud import draw_galaxy_header, draw_galaxy_commands, draw_resource_popup
 from .galaxy_background import draw_galaxy_background
+from . import system_zoom
 from .galaxy_camera import GalaxyCamera, clear_gesture, draw_map_navigation, handle_map_input, update_map_input
 from .galaxy_labels import draw_system_label, known_owners
 from .galaxy_star_art import draw_atlas_star, star_hit_radius
@@ -118,6 +119,8 @@ class App:
         self.brand=StudioBrand()
         self.title_art=None
         self.menu_reveal=None
+        self.system_zoom=None
+        self.presented_page=None
         self.clock=pg.time.Clock()
         self.running=True
         self.screen="menu" if capture or skip_intro else "splash"
@@ -283,6 +286,9 @@ class App:
             self.route_ship_id=None
             self.map_order_ids=()
             self.fleet_popup=False
+        self.cancel_system_zoom()
+        self.system_zoom=system_zoom.begin(self,screen)
+        self.presented_page=None
         self.screen=screen
         self.resource_hover=self.resource_popup=None
         self.last_production_click=None
@@ -421,6 +427,11 @@ class App:
             self.game.selected_planet=None
         self.game.selected_system=system_id
         self.go("galaxy" if black_holes.at(self.game,system_id) else "system")
+
+    def cancel_system_zoom(self):
+        if self.system_zoom:
+            self.system_zoom.stop()
+            self.system_zoom=None
 
     def selected_habitat(self):
         if not self.game or self.game.selected_planet is None or self.game.selected_planet >= 0:
@@ -2551,6 +2562,15 @@ class App:
 
     def handle_event(self,event):
         """Return True when the next input can reuse the current hit targets."""
+        if self.system_zoom:
+            if not self.system_zoom.active(self) or event.type in (pg.WINDOWFOCUSLOST,pg.QUIT,pg.WINDOWSIZECHANGED):
+                self.cancel_system_zoom()
+            elif event.type in TURN_INPUT_EVENTS:
+                # A skip must never activate the hidden planet or End turn button.
+                self.cancel_system_zoom()
+                self.pressed=None
+                if event.type!=pg.KEYDOWN or event.key!=pg.K_F11:
+                    return
         if self.turn_busy and event.type in TURN_INPUT_EVENTS:
             return
         if self.last_production_click and (event.type in (pg.KEYDOWN,pg.MOUSEWHEEL,pg.WINDOWFOCUSLOST) or
@@ -3453,6 +3473,13 @@ class App:
         return width,max(312,199+27*len(wrapped_lines(self.dialog["body"],width-70,16)))
 
     def render(self):
+        if self.system_zoom:
+            if not self.system_zoom.active(self):
+                self.cancel_system_zoom()
+            elif self.system_zoom.ready and self.time-self.system_zoom.start < .8*system_zoom.DURATION:
+                # The camera covers the play area. Reuse the destination HUD
+                # until the live scene is about to become visible again.
+                return
         if self.game and self.game.selected_planet is not None and self.game.selected_planet < 0:
             ship = self.selected_habitat()
             if ship:
@@ -3471,6 +3498,7 @@ class App:
                 self.go("planet")
         with frame_queries(self.game):
             self.draw_frame()
+        self._rendered_page=system_zoom.page_id(self)
 
     def draw_dialog_layer(self, window_size, available, scale):
         # The page keeps its own layout and scroll position behind the modal.
@@ -3585,7 +3613,10 @@ class App:
     def present(self):
         if getattr(self,'_rendered_window_size',None)!=self.window.get_size():
             self.render()
-        self.display_view.present(self)
+        self.display_view.present(self, self.system_zoom.draw if self.system_zoom else None)
+        # A redirect can change screen before the previous canvas is replaced.
+        # Start a zoom only from a page that was actually rendered and shown.
+        self.presented_page=None if self.system_zoom else self._rendered_page
 
     def process_events(self,events):
         """Batch routine input; rebuild targets before a later click/key action."""

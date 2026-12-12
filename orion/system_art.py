@@ -42,6 +42,11 @@ def _image(name):
     return pg.image.load(str(ROOT / name))
 
 
+@lru_cache(maxsize=1)
+def sky():
+    return _image("sky.jpg").convert()
+
+
 def _rgb(rgb, alpha=None):
     """Build a surface over an array in top-to-bottom scan order."""
     h, w = rgb.shape[:2]
@@ -185,7 +190,7 @@ def _put(canvas, image, center, size, mode=0):
     pg.Surface.blit(canvas, image, image.get_rect(center=center), special_flags=mode)
 
 
-def world_art(canvas, world, seed, center, diameter, t, *, earth=False):
+def world_art(canvas, world, seed, center, diameter, t, *, earth=False, projection_size=None):
     key = "earth" if earth else "giant" if world.is_gas_giant else world.biome.lower()
     spin = SURFACES[key][0]
     start = .591 if earth else math.tau*crc32(seed.encode())/2**32
@@ -193,7 +198,9 @@ def world_art(canvas, world, seed, center, diameter, t, *, earth=False):
     px = canvas.point(center)
     size = max(8, round(diameter*canvas.scale))
     # Bound shading work at UHD. Quantization also bounds projection-cache churn on resizing.
-    d = min(304, ((size+15)//16)*16)
+    # During a zoom, keep one projection per planet rather than evicting
+    # the live scene's cached geometry at each intermediate diameter.
+    d = min(304, (((projection_size or size)+15)//16)*16)
     halo = _halo(key, round(d*1.25))
     _put(canvas, halo, px, (round(size*1.25),)*2, pg.BLEND_RGB_ADD)
     draw = _globe if t else _still_globe
@@ -286,8 +293,8 @@ def sun(canvas, kind, center, radius, t):
 def _background(size, center, radius, kind, orbits):
     w, h = size
     field = pg.Surface(size)
-    sky = _image("sky.jpg")
-    field.blit(pg.transform.smoothscale(sky.subsurface(pg.Rect(0, 0, w, h).fit(sky.get_rect())), size), (0, 0))
+    source = sky()
+    field.blit(pg.transform.smoothscale(source.subsurface(pg.Rect(0, 0, w, h).fit(source.get_rect())), size), (0, 0))
     sx, sy = center
     for px, py in orbits:
         axis = math.hypot(px-sx, (py-sy)/.348)

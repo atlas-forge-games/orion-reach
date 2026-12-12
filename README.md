@@ -59,6 +59,11 @@ Select a surveyed star and choose **Full system view**. Hover over a world
 to see its class, size, minerals, habitability and population. Click the
 planet or its name to open it. **Galaxy map** returns to the chart.
 
+Under **Settings → Graphics**, turn **System zoom** off to switch instantly
+in both directions. The choice is saved automatically and is independent of
+**Animated effects**. With zoom enabled, click or press Esc to skip the current
+move. **Settings → Sound → Sound effects** controls the short zoom sound.
+
 Planets rotate in fixed positions. The local orbit shows up to three
 representative ships and the full ship count for that system. Fleet orders
 still advance on **End turn**. If you lose sight of a system, the view

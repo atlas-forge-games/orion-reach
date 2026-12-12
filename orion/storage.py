@@ -18,7 +18,7 @@ from .display import UI_SCALES
 SAVE_VERSION = 70
 DEFAULT_SETTINGS = {"fullscreen": False, "animated_background": True, "sound": True,
                     "music": True, "music_volume": 30, "galaxy_palette": DEFAULT_PALETTE,
-                    "galaxy_background": True, "autosave": True,
+                    "galaxy_background": True, "system_zoom": True, "autosave": True,
                     "galaxy_style": DEFAULT_STYLE, "ui_scale": 100}
 
 
@@ -65,7 +65,10 @@ class Storage:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 result.update({k: v for k, v in data.items()
-                               if k in ("fullscreen", "animated_background", "sound", "music", "galaxy_background", "autosave") and type(v) is bool})
+                               if type(DEFAULT_SETTINGS.get(k)) is bool and type(v) is bool})
+                if type(data.get("system_zoom")) is not bool:
+                    # Preserve a previous preference for reduced motion on first launch.
+                    result["system_zoom"] = result["animated_background"]
                 if type(data.get("music")) is not bool:
                     result["music"] = result["sound"]  # Respect older muted preferences.
                 volume = data.get("music_volume")

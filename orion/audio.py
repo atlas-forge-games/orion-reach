@@ -77,6 +77,18 @@ class Audio:
             except pg.error:
                 pass
 
+    def play_zoom(self, inward):
+        """A short, optional navigation cue on its own mixer channel."""
+        if not self.ready or not pg.mixer.get_init():
+            return
+        key = "zoom-in" if inward else "zoom-out"
+        try:
+            if key not in self.effects:
+                self.effects[key] = pg.mixer.Sound(str(MUSIC_PATH.with_name(key+".wav")))
+            return self.effects[key].play()
+        except (pg.error, OSError):
+            return
+
     def play_effect(self, name, enabled=True):
         """Play at most one cue per free channel, without interrupting music."""
         if not enabled or not self.ready:

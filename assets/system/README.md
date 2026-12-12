@@ -18,3 +18,9 @@ The stellar layers use a 2048 × 1024 plasma texture, a cropped corona and a
 In the source corona, the center of the star is at (−58, 470) and its radius
 is 310 pixels. The animation uses the display clock and respects the game's
 Animated effects setting.
+
+The optional system zoom uses `zoom-stars.jpg`. It contains five complete
+stellar discs in the same order as the galaxy inspector portraits. Each
+768-pixel square shows a star of radius 155 pixels, rendered from the
+system plasma, corona and prominence layers. Planets and ships are drawn
+from the current survey and the fleet visible to the player.

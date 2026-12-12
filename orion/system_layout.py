@@ -62,6 +62,12 @@ class SystemLayout:
     homes: pg.Rect | None
     structure: pg.Rect | None
 
+    @property
+    def star(self):
+        """Shared endpoint for the camera and the live system view."""
+        radius = round(min(self.space.h*.4, self.space.w*.164))
+        return (-round(radius*.187), self.space.y+round(self.space.h*.607)), radius
+
     @classmethod
     def fit(cls, available, game, system):
         width, height = available

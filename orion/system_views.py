@@ -310,8 +310,7 @@ def _planets(app, system, live, fleet, guardian, t):
     game, surface = app.game, app.canvas
     view = app.solar_layout
     tiles = system_layout(system.worlds, area=view.worlds)
-    radius = round(min(view.space.h*.4, view.space.w*.164))
-    sun_center = (-round(radius*.187), view.space.y+round(view.space.h*.607))
+    sun_center, radius = view.star
     old_clip = surface.get_clip()
     surface.set_clip(view.space)
     system_art.backdrop(surface, view.space, sun_center, radius, system.kind, tiles, t, view.title.h)

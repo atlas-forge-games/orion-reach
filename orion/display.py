@@ -374,7 +374,7 @@ class DisplayView:
                 return True
         return False
 
-    def present(self, app):
+    def present(self, app, overlay=None):
         size = app.window.get_size()
         self.configure(size, app.canvas, app.screen)
         if app.keyboard_mode and app.focus != self.focus:
@@ -387,6 +387,8 @@ class DisplayView:
         app.window.fill((2, 5, 9))
         # No final smoothscale: text and primitives already use display pixels.
         app.window.blit(app.canvas, self.viewport.topleft)
+        if overlay:
+            overlay(app)
         self.bars = {}
         for axis in (0, 1):
             if not self.maximum[axis]:
