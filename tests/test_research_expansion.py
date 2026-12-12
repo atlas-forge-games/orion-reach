@@ -498,7 +498,7 @@ class AccuracyTests(unittest.TestCase):
         game, first, second = self.battle()
         base = combat.accuracy_breakdown(game, first, second, "laser")
         self.assertEqual(base, {"base": 85, "targeting": 0, "range": 3, "evasion": 10, "tracking": 0,
-                                "command": 0, "jamming": 0, "chance": 72})
+                                "command": 0, "jamming": 0, "formation": 0, "chance": 72})
         game.combat = None
         discover(game, "quantum_targeting")
         discover(game, "electronic_countermeasures", "rival")

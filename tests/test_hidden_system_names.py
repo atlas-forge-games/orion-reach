@@ -82,8 +82,9 @@ class HiddenNameInterfaceTests(unittest.TestCase):
         self.app.go("galaxy")
 
     def drawn_text(self):
+        from orion.galaxy_labels import atlas_label
         with patch("orion.ui.text_image", wraps=text_image) as ui, \
-                patch("orion.galaxy_labels.text_image", wraps=text_image) as labels:
+                patch("orion.galaxy_labels.atlas_label", wraps=atlas_label) as labels:
             self.app.render()
         return "\n".join(str(c.args[0]) for c in ui.call_args_list+labels.call_args_list)
 

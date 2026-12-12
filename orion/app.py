@@ -1090,12 +1090,13 @@ class App:
             self.go("research")
 
     def needs_research_choice(self):
-        from .improvements import available_targets
+        from .improvements import MAX_LEVEL, TRACKS, available_targets, key_for
         return (self.game is not None and not self.game.is_observer and self.game.result is None
                 and self.game.technology.project is None
                 and (any(self.game.technology.status(t)=="available"
                         and t!="ascension_theory" for t in TECHNOLOGIES)
-                     or bool(available_targets(self.game.technology))))
+                     or any(self.game.technology.improvements.get(key_for(module, track), 0) < MAX_LEVEL
+                            for module in available_targets(self.game.technology) for track in TRACKS)))
 
     def prompt_idle_research(self, *, allow_news=False):
         """Show the turn's reminder once, after battles and greetings."""
@@ -3208,7 +3209,7 @@ class App:
         star=state.systems[preview]
         if self.galaxy_layout.inspector is not None:
             if self.fleet_popup:
-                draw_fleet_popup(self)
+                draw_fleet_popup(self,star)
             elif self.map_order_ids:
                 draw_order_panel(self,star)
             elif self.sensor_contact_id is not None:
@@ -3237,9 +3238,13 @@ class App:
             preview=state.systems[state.selected_system]
             ship=state.ship_at(self.route_ship_id)
             duration=state.travel_turns(state.systems[ship.system_id],preview,ships=[ship])
-            send=pg.Rect(close.x-145,close.y,139,close.h)
-            self.button("send_course","Send · "+turn_label(duration) if duration else "At origin",send,self.send_course,
-                        "command",enabled=duration>0 and state.can_reach(preview.id,ships=[ship]),icon="course")
+            send=pg.Rect(close.x-168,close.y,162,close.h)
+            reachable=state.can_reach(preview.id,ships=[ship])
+            label="Send · "+turn_label(duration) if duration else "At origin"
+            if duration and not reachable:
+                label="Out of fuel range"
+            self.button("send_course",label,send,self.send_course,"command",
+                        enabled=duration>0 and reachable,icon="course" if reachable else "")
             available=send.left-bar.left-20
         heading="Fleet inspection"
         detail="Show panel to inspect the ships."
@@ -3254,7 +3259,8 @@ class App:
             if lane:
                 detail="Forgotten hyperlane · 1 turn"
             if not keeping and not state.can_reach(preview.id,ships=ships):
-                detail=f"Out of fuel range · {state.supply_distance(preview.id):.1f} / {reach} ly from supply"
+                distance=f"{state.supply_distance(preview.id):.1f} / {reach:g} ly from supply"
+                detail=distance if single else "Out of fuel range · "+distance
                 tint=RED
             elif black_holes.risk(state,preview.id):
                 detail="Fatal approach · Arriving ships will be lost"

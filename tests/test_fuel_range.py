@@ -211,7 +211,8 @@ class FuelRulesTests(unittest.TestCase):
 
 class TravelSaveTests(unittest.TestCase):
     def test_v14_fast_and_pending_voyages_keep_eta_and_can_be_cancelled_or_resumed(self):
-        from scenarios import migrated_statistics
+        from scenarios import migrated_statistics, use_research_layout
+        use_research_layout(self, legacy=True)
         for pending in (False, True):
             game = new_game(seed=2408, with_ai=False, with_guardians=False)
             destination = max(game.systems, key=lambda s: game.supply_distance(s.id)).id

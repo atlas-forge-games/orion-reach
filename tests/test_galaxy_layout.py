@@ -71,8 +71,15 @@ class RectangularGalaxyTests(unittest.TestCase):
             game = new_game(seed=0, rival_count=5)
         positions = [(s.x, s.y) for s in game.systems]
         for owner in game.opponents:
+            # A scout's doubled reach can extend beyond the colony ships' range.
+            self.assertFalse(any(game.within_fuel_range(s.id, owner) for s in game.systems
+                                 if not game.system_explored(s.id, owner)))
             scouting_orders(game, owner)
-            self.assertTrue(all(not s.has_course for s in game.ships_owned_by(owner)))
+            for ship in game.ships_owned_by(owner):
+                if ship.has_course:
+                    self.assertEqual(ship.kind, "scout")
+                    self.assertTrue(game.can_reach(ship.destination, owner, ships=[ship]))
+                    self.assertFalse(game.within_fuel_range(ship.destination, owner))
             game.opponents[owner].research += TECHNOLOGIES["lightweight_alloys"].cost
             research_choice(game, owner)
             self.assertIn("lightweight_alloys", game.research_state(owner).completed)

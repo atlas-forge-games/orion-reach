@@ -161,7 +161,9 @@ class MothershipBoardingTests(unittest.TestCase):
         game, home, _ = scenario()
         game.start_combat(0, target='rival')
         self.assertEqual(GameState.from_dict(game.to_dict()), game)
+        from scenarios import pre_geometry_battle
         old = game.to_dict()
+        pre_geometry_battle(old)
         for ship in old['ships']:
             for key in ('disabled_turns', 'raided_turn', 'assaulted_turn'):
                 ship.pop(key)
@@ -172,6 +174,8 @@ class MothershipBoardingTests(unittest.TestCase):
         migrated = GameState.from_dict(old, version=46)
         self.assertEqual(old, original)
         self.assertEqual(migrated.combat.ship(home.id).weapon, 'laser')
+        self.assertFalse(any(s.large_hull for s in migrated.combat.ships))
+        self.assertEqual(GameState.from_dict(migrated.to_dict()), migrated)
         victim = game.combat.ship(home.id)
         victim.hull = victim.shields = 0
         combat.check_losses(game)

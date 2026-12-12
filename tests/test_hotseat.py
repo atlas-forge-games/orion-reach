@@ -291,6 +291,8 @@ class HotseatRulesTests(unittest.TestCase):
 
 class HotseatInterfaceTests(unittest.TestCase):
     def setUp(self):
+        from scenarios import use_research_layout
+        use_research_layout(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.app = App(Path(tmp.name), capture=True)

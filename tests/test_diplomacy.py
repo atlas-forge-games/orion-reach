@@ -188,6 +188,8 @@ class DiplomacySaveTests(unittest.TestCase):
             self.assertEqual(storage.load(storage.save(restored))[0], game)
 
     def test_v5_save_migrates_to_neutral_contact_without_changing_assets_or_file(self):
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
         game = new_game(seed=2408)
         for _ in range(20):
             game.advance_turn()
@@ -317,7 +319,7 @@ class DiplomacyInterfaceTests(unittest.TestCase):
             with self.subTest(origin=origin):
                 self.app.go(origin)
                 before = self.app.game.to_dict()
-                if origin == "planet":
+                if origin in ("planet", "empire"):
                     self.key(pg.K_d)
                 else:
                     self.click("open_diplomacy")

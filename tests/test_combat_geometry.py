@@ -175,8 +175,7 @@ class DefenseSeparationTests(unittest.TestCase):
 class SaveAndSimulationTests(unittest.TestCase):
     def test_multicell_campaign_round_trip_and_overlaps_are_validated(self):
         game = campaign()
-        self.assertEqual(SAVE_VERSION, 53)
-        self.assertEqual(GameState.from_dict(game.to_dict()), game)
+        self.assertEqual(GameState.from_dict(game.to_dict(), version=SAVE_VERSION), game)
         raw = game.to_dict()
         a, b = raw["combat"]["ships"]
         b.update(x=a["x"]+2, y=a["y"])

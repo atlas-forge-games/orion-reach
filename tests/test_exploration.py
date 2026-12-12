@@ -40,6 +40,11 @@ def arrive(game, ids, destination):
 
 
 class ExplorationRulesTests(unittest.TestCase):
+    def setUp(self):
+        # The original economy builds an eight-hull scout in two turns.
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
+
     def test_new_game_knowledge_is_private_and_fog_option_does_not_change_galaxy(self):
         hidden = new_game(seed=2408)
         revealed = new_game(seed=2408, fog_of_war=False)
@@ -157,7 +162,11 @@ class ExplorationRulesTests(unittest.TestCase):
         self.assertEqual(game.known_system(home).worlds[planet.id].population, 8)
         with patch("orion.ai.run_ai", return_value=[]):
             arrive(game, [1], home)
-        self.assertEqual(game.known_system(home).worlds[planet.id].population, 19)
+        # Several turns of local food shortages can pass during the return trip.
+        refreshed = game.known_system(home).worlds[planet.id]
+        self.assertGreater(planet.population, 8)
+        self.assertEqual(refreshed.population, planet.population)
+        self.assertEqual(refreshed.buildings, ["factory"])
         game.send_ship(2, 0, owner=RIVAL)
         with patch("orion.ai.run_ai", return_value=[]):
             game.advance_turn()
@@ -294,6 +303,8 @@ class ExplorationRulesTests(unittest.TestCase):
 
 class ExplorationInterfaceTests(unittest.TestCase):
     def setUp(self):
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
         from orion.app import App
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

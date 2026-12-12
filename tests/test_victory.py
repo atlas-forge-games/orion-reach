@@ -246,7 +246,8 @@ class VictorySaveTests(unittest.TestCase):
                 GameState.from_dict(data)
 
     def test_v8_upgrade_preserves_in_flight_ships_damaged_combat_and_research(self):
-        from scenarios import migrated_statistics
+        from scenarios import migrated_statistics, use_research_layout
+        use_research_layout(self, legacy=True)
         game = new_game(seed=2408)
         game.choose_research("ion_drives")
         game.queue_building(0, 2, "factory")
@@ -286,6 +287,9 @@ class VictorySaveTests(unittest.TestCase):
             expected = copy.deepcopy(game)
             expected.combat.accuracy = False
             expected.combat.shots_fired = 0
+            expected.diplomacy.war_started_turn = 0  # War dates were not recorded in v8.
+            for ship in expected.combat.ships:
+                ship.large_hull = False
             self.assertEqual(restored, migrated_statistics(expected))
             self.assertEqual(path.read_bytes(), original)
             from orion.combat import ai_action
@@ -313,6 +317,8 @@ class VictorySaveTests(unittest.TestCase):
 
 class VictoryScreenTests(unittest.TestCase):
     def setUp(self):
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
         from orion.app import App
         self.directory = tempfile.TemporaryDirectory()
         self.app = App(self.directory.name, capture=True)

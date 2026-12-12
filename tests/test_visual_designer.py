@@ -113,13 +113,13 @@ class VisualDesignerTests(unittest.TestCase):
         self.assertEqual(queue[0].design, original)
         self.assertNotEqual(game.designs[0], original)
         store = Storage(self.root)
-        restored, _ = store.load(store.save(game))
+        restored, meta = store.load(store.save(game))
+        self.assertEqual(meta["version"], SAVE_VERSION)
         self.assertEqual(restored, game)
         self.assertEqual(restored.planet_at(0, 2).construction_queue[0].design.mounts, original.mounts)
         restored.buy_construction(0, 2)
         self.assertEqual(restored.ships[-1].design, original)
         self.assertEqual(GameState.from_dict(restored.to_dict()), restored)
-        self.assertEqual(SAVE_VERSION, 66)
 
     def test_hull_changes_keep_excess_equipment_for_explicit_review(self):
         app = self.app

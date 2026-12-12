@@ -26,6 +26,8 @@ def campaign(**kwargs):
 
 class ResourceRulesTests(unittest.TestCase):
     def setUp(self):
+        from scenarios import use_research_layout
+        use_research_layout(self)
         self.game = campaign()
         self.planet = self.game.planet_at(0, 2)
 
@@ -83,12 +85,14 @@ class ResourceRulesTests(unittest.TestCase):
     def test_rush_cannot_bypass_resources_and_only_pays_credits_for_remaining_work(self):
         g, p = self.game, self.planet
         g.queue_ship(0, 2, "scout")
-        g.resources = 24
+        required = p.construction_queue[0].resource_cost
+        self.assertGreater(required, 0)
+        g.resources = required-1
         before = g.to_dict()
         with self.assertRaisesRegex(RuleError, "resources"):
             g.buy_construction(0, 2)
         self.assertEqual(g.to_dict(), before)
-        g.resources = 25
+        g.resources = required
         price = g.buy_construction_cost(0, 2)
         g.buy_construction(0, 2)
         self.assertEqual((g.resources, g.credits, g.ships[-1].kind), (0, 120-price, "scout"))
@@ -192,7 +196,10 @@ class EnergyRulesTests(unittest.TestCase):
         self.assertGreater(g.planet_resources(p), start)
 
     def test_power_research_unlocks_generator_and_improves_basic_supply(self):
-        g, p = self.game, self.planet
+        from scenarios import use_research_layout
+        use_research_layout(self, classic=True)
+        g = campaign()
+        p = g.planet_at(0, 2)
         self.assertIsNotNone(g.build_error(0, 2, "fusion_plant"))
         from orion.research import TECHNOLOGIES
         g.research = sum(TECHNOLOGIES[t].cost for t in ("compact_reactors", "fusion_drives", "fusion_power"))
@@ -291,12 +298,14 @@ class EconomyInterfaceTests(unittest.TestCase):
         self.app.go("planet")
         self.app.present()
 
-    def click(self, key):
+    def click(self, key, *, x=None):
         import pygame as pg
         self.app.render()
         button = next(b for b in self.app.buttons if b.key == key)
         self.assertTrue(button.enabled, key)
-        pos = self.app.window_pos(button.rect.center)
+        point = button.rect.center if x is None else (x, button.rect.centery)
+        self.assertTrue(button.rect.collidepoint(point))
+        pos = self.app.window_pos(point)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()
@@ -304,7 +313,10 @@ class EconomyInterfaceTests(unittest.TestCase):
     def test_mining_row_moves_real_workers_and_autosave_keeps_all_four_jobs(self):
         g = self.app.game
         p = g.planet_at(0, 2)
-        self.click("worker_workers")
+        from orion.planet_view import worker_icon_layout
+        first, step = worker_icon_layout(p.workers)
+        self.click("worker_workers", x=first+(p.workers-1)*step)
+        self.assertEqual(self.app.worker_count, 1)
         self.click("worker_miners")
         self.assertEqual((p.workers, p.miners), (3, 3))
         self.assertEqual(g.planet_resources(p), 8)

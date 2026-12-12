@@ -231,9 +231,16 @@ class HabitatRulesTests(unittest.TestCase):
         enemy=Ship(game.next_ship_id,'frigate',0,owner='rival')
         game.next_ship_id+=1;game.ships.append(enemy)
         game.start_combat(0,owner='rival',target='player')
-        loaded=GameState.from_dict(game.to_dict(),version=44)
+        from scenarios import pre_geometry_battle
+        data = game.to_dict()
+        pre_geometry_battle(data)
+        loaded = GameState.from_dict(data, version=44)
         self.assertTrue(loaded.wanderer_migration_pending)
-        self.assertEqual(loaded.combat,game.combat)
+        # Pre-v53 battles retain single-cell ships and the original board height.
+        game.combat.board_rows = 0
+        for ship in game.combat.ships:
+            ship.large_hull = False
+        self.assertEqual(loaded.combat, game.combat)
         loaded=GameState.from_dict(loaded.to_dict())
         # Complete a real tactical result, then apply the postponed migration.
         for ship in loaded.combat.ships:

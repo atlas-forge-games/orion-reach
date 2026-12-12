@@ -332,9 +332,8 @@ class ResearchScreenTests(unittest.TestCase):
         self.app.render()
         button = next(b for b in self.app.buttons if b.key == key)
         self.assertTrue(button.enabled, key)
-        x, y = button.rect.center
-        viewport = self.app.viewport
-        position = (round(viewport.x+x*self.app.canvas.scale), round(viewport.y+y*self.app.canvas.scale))
+        position = self.app.window_pos(button.rect.center)
+        self.assertTrue(button.rect.collidepoint(self.app.logical_pos(position)), key)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, pos=position, button=1))
             self.app.render()
@@ -344,7 +343,8 @@ class ResearchScreenTests(unittest.TestCase):
             with self.subTest(origin=origin):
                 self.app.go(origin)
                 before = self.app.game.to_dict()
-                if origin == "planet":
+                # Planet and Empire both expose research through its keyboard shortcut.
+                if origin in ("planet", "empire"):
                     self.key(pg.K_r)
                 else:
                     self.click("open_research")

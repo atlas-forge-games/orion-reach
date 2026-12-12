@@ -337,12 +337,12 @@ class OrbitalStationTests(unittest.TestCase):
         before = game.to_dict()
         estimate = game.queue_estimates(local)[0]
         self.assertEqual(game.to_dict(), before)
-        turns = 0
-        while local.construction_queue and turns < 20:
+        # Check both early and late completion without a fixed 20-turn cutoff.
+        self.assertGreater(estimate, 0)
+        for turn in range(1, estimate + 1):
+            self.assertTrue(local.construction_queue, f"Finished before forecast on turn {turn-1}")
             game.advance_turn()
-            turns += 1
-        self.assertEqual(estimate, turns)
-        self.assertFalse(local.construction_queue)
+        self.assertFalse(local.construction_queue, f"Still in production after {estimate} turns")
 
     def test_actual_screen_shows_choices_executes_confirmation_and_disables_stale_orders(self):
         import pygame as pg

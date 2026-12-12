@@ -228,8 +228,12 @@ class TreasuryInterfaceTests(unittest.TestCase):
         self.app.open_empire()
         with patch("orion.empire_view.text", wraps=text) as written:
             self.app.render()
-        self.assertTrue(any("Bankruptcy at -10,000" in str(call.args[1]) for call in written.call_args_list))
-        self.assertTrue(any("100 interest =" in str(call.args[1]) for call in written.call_args_list))
+        # The compact empire overview shows the actual balance and net rate.
+        # The credit report above contains the detailed interest and debt limit.
+        labels = [str(call.args[1]) for call in written.call_args_list]
+        self.assertIn("-1,000 CR", labels)
+        self.assertEqual(self.app.game.debt_interest(), 100)
+        self.assertIn(f"{self.app.game.empire_rates[0]:+,} / turn", labels)
         self.assertEqual(self.app.game.to_dict(), before)
 
     def test_end_turn_opens_defeat_screen_and_autosave_restores_bankruptcy(self):

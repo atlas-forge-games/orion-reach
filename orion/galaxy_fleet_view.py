@@ -539,7 +539,57 @@ def draw_fleet_tile(app, ship, tile, editable, owner_color):
         pg.draw.lines(surface, INK, False, [(x-5, y), (x-5, y+6), (x+5, y+6), (x+5, y)], 2)
 
 
-def draw_fleet_popup(app):
+def destination_detail(game, target):
+    """Report only information from the player's survey and current visibility."""
+    known = game.known_system(target.id)
+    enemy_count = len(game.foreign_fleet(target.id)) if game.system_visible(target.id) else 0
+    targets = sum(not p.colonized and game.can_settle(p) for p in known.worlds) if known else 0
+    detail = ("Unsurveyed · Planets unknown" if known is None else
+              "Last survey · Activity unknown" if not game.system_visible(target.id) else
+              f"{enemy_count} rival ships in orbit" if enemy_count else f"{targets} worlds available to settle")
+    danger = black_holes.risk(game, target.id) or monsters.known_status(game, target.id) == "alive"
+    if black_holes.at(game, target.id):
+        detail = "FATAL APPROACH · Fleet will be lost" if black_holes.risk(game, target.id) else "Black-hole expedition · Guardian site"
+    elif danger:
+        detail = f"Guardian at destination · {monsters.at(game, target.id).spec.name}"
+    return detail, danger
+
+
+def draw_route_preview(app, target, ships, rect):
+    """Show the proposed order below the portraits without changing selection."""
+    game, surface = app.game, app.canvas
+    first = ships[0]
+    origin = game.systems[first.system_id]
+    if target.id == origin.id:
+        return
+    keeping = first.departure_pending and first.destination == target.id
+    lane = first.hyperlane if keeping else hyperlanes.connects(game, origin.id, target.id)
+    blocked = not keeping and not game.can_reach(target.id, ships=ships)
+    x, y, width = rect.left+12, rect.bottom+5, rect.width-24
+    surface.fill(RULE, (x, y, width, 1))
+    heading = "FORGOTTEN HYPERLANE · 1 TURN" if lane else "DESTINATION"
+    text(surface, heading, (x, y+12), 12, GOLD, "mono")
+    name = game.system_name(target.id)
+    text(surface, shorten(name, width, 19, "title"), (x, y+33), 19, INK, "title")
+    if keeping:
+        status = f"Saved course kept · {turn_label(first.turns_remaining)}"
+    elif blocked:
+        status = "Out of range"
+    else:
+        duration = game.travel_turns(origin, target, ships=ships)
+        status = f"Arrival in {turn_label(duration)}"
+    text(surface, status, (x, y+62), 15, RED if blocked else CYAN)
+    if lane:
+        fuel = "No fuel limit"
+    else:
+        distance = game.supply_distance(target.id)
+        fuel = f"{distance:.1f} / {game.fuel_range(ships=ships):g} ly from supply"
+    text(surface, fuel, (x, y+85), 14, MUTED)
+    detail, danger = destination_detail(game, target)
+    text(surface, shorten(detail, width, 14), (x, y+107), 14, RED if danger else MUTED)
+
+
+def draw_fleet_popup(app, target=None):
     """Draw four ship portraits per row in the galaxy chart's fleet picker."""
     surface, game = app.canvas, app.game
     ships = app.sync_fleet_selection()
@@ -597,6 +647,11 @@ def draw_fleet_popup(app):
                    lambda: app.change_manifest_page(1), "chart_tool", enabled=app.manifest_page+1 < pages)
         label = f"{app.manifest_page+1}/{pages}"
         text(surface, label, (rect.centerx-font(14).size(label)[0]//2, y+6), 14, MUTED)
+
+    if editable and target is not None and app.fleet_selected_ids:
+        selected = [s for s in ships if s.id in app.fleet_selected_ids]
+        if selected:
+            draw_route_preview(app, target, selected, rect)
 
 
 def draw_fleet(app):
@@ -710,17 +765,7 @@ def draw_order_panel(app, target):
                 f"{'Out of range' if blocked else 'In range'} · {game.supply_distance(target.id):.1f} / {game.fuel_range(ships=ships)} ly")
         text(surface, fuel,
              (x, r.y+408), 12, RED if blocked else CYAN)
-        known = game.known_system(target.id)
-        enemy_count = len(game.foreign_fleet(target.id)) if game.system_visible(target.id) else 0
-        targets = sum(not p.colonized and game.can_settle(p) for p in known.worlds) if known else 0
-        detail = ("Unsurveyed · Planets unknown" if known is None else
-                  "Last survey · Activity unknown" if not game.system_visible(target.id) else
-                  f"{enemy_count} rival ships in orbit" if enemy_count else f"{targets} worlds available to settle")
-        danger = black_holes.risk(game, target.id) or monsters.known_status(game, target.id) == "alive"
-        if black_holes.at(game, target.id):
-            detail = "FATAL APPROACH · Fleet will be lost" if black_holes.risk(game, target.id) else "Black-hole expedition · Guardian site"
-        elif danger:
-            detail = f"Guardian at destination · {monsters.at(game, target.id).spec.name}"
+        detail, danger = destination_detail(game, target)
         text(surface, shorten(detail, width, 14), (x, r.y+385), 13, RED if danger else MUTED)
     else:
         text(surface, "Ships are still in orbit.", (x, r.y+350), 15, MUTED)

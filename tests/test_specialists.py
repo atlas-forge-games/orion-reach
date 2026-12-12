@@ -202,9 +202,11 @@ class SpecialistTests(SpecialistFixtures, unittest.TestCase):
         expected = game.planet_yields(earth)[0]
         game.advance_turn()
         self.assertEqual(earth.construction_queue[0].progress, expected)
+        # Starvation on Mars can change its workforce during the turn.
+        unassigned = game.planet_yields(mars)[0]
         s.assign(game, p.id, 0, 3)
         self.assertEqual(game.planet_yields(earth)[0], original)
-        self.assertEqual(game.planet_yields(mars)[0], other[0]+4)
+        self.assertEqual(game.planet_yields(mars)[0], unassigned+4)
 
     def test_food_science_income_and_mining_leaders_have_real_effects(self):
         for identifier, field in (("veya_tal", "food"), ("ilyra_senn", "research"), ("tarek_sol", "income"), ("doran_kesh", "mining")):
@@ -539,7 +541,7 @@ class SpecialistUITests(SpecialistFixtures, unittest.TestCase):
         self.assertTrue(app.storage.list_saves())
         app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.assertEqual(app.screen, "planet")
-        app.open_empire(); click("empire_specialists")
+        click("planet_specialists")
         self.assertEqual(app.screen, "specialists")
 
 

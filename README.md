@@ -43,6 +43,9 @@ report, or click population to see your colonies. The system panel shows
 population alongside the planet name and habitability in a separate column.
 Select a planet to inspect it. Use the fleet row to inspect ships in orbit or
 on approach. When several fleets are present, the count cycles through them.
+With ships selected, hover over a destination to preview arrival time, fuel
+range and survey information below the ship portraits. A saved course keeps
+its original arrival time until you redirect the fleet.
 The panel icon beside **Sensors** expands the map. The year and turn sit
 next to **End turn**.
 

@@ -118,6 +118,7 @@ class PowerDispatchTests(unittest.TestCase):
         g, first = self.game, self.planet
         second = next(s for s in g.systems[1:] if len(s.worlds) > 2).worlds[2]
         second.colonized, second.owner, second.population = True, "player", 2
+        second.richness = "Average"  # This example requires two producing colonies.
         for p in (first, second):
             p.buildings = ["research_lab"]*4+["thermal_plant"]
         g.resources = 1

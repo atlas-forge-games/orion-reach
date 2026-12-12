@@ -197,6 +197,17 @@ def migrated_statistics(game):
     return expected
 
 
+def pre_geometry_battle(data):
+    """Write a single-cell battle as it appeared before save version 53."""
+    battle = data["combat"]
+    battle.pop("board_rows")
+    for ship in battle["ships"]:
+        ship.pop("large_hull")
+        ship.pop("battery_damage")
+    for key in ("standby_bases", "projectiles", "encounter_id"):
+        battle.pop(key)
+
+
 def legacy_research_payload(data):
     """Represent research in pre-v28 fixtures using their real three-field schema."""
     if isinstance(data, dict):

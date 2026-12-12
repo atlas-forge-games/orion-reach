@@ -1445,6 +1445,9 @@ class GameState:
             raise RuleError(error)
         system, planet = self.opponent_home()
         self._place_opponent(RIVAL, race_id, system, planet, "Helios Directorate")
+        # A late addition misses the layout pass at the end of new_game.
+        from .colony_layout import freeze as freeze_surface_layout
+        freeze_surface_layout(self, system.id, planet)
         exploration_rules.refresh(self)
         return planet
 

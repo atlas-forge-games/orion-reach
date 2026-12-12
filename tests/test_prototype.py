@@ -41,6 +41,8 @@ class PersistenceTests(unittest.TestCase):
         game=new_game("Kies Federation",seed=2026)
         game.selected_system=7
         first=self.store.save(game)
+        # Pin the on-disk contract once. Migration tests keep their historical inputs.
+        self.assertEqual(json.loads(first.read_text())["version"], 70)
         game.advance_turn()
         second=self.store.save(game)
         self.store.save(game,autosave=True)

@@ -206,8 +206,10 @@ class CarrierCombatTests(unittest.TestCase):
         self.assertEqual(GameState.from_dict(game.to_dict()), game)
 
     @patch("orion.combat.accuracy_breakdown", new=lambda *_: {"chance": 100})
-    def test_drones_move_and_fire_and_point_defense_reduces_their_damage(self):
-        for modules, expected in ((["laser"], 3), (["laser", "point_defense"], 2), (["laser", "point_defense"]*2, 1)):
+    def test_drone_pulses_bypass_point_defense_while_drone_torpedoes_are_reduced(self):
+        from orion.combat import hit_damage, reachable
+        # Bomber torpedoes have double strength against cruisers.
+        for modules, expected in ((["laser"], 10), (["laser", "point_defense"], 7), (["laser", "point_defense"]*2, 4)):
             game = carrier_battle()
             # A valid cruiser blueprint gives the enemy point defense.
             from orion.designs import ShipDesign
@@ -216,9 +218,13 @@ class CarrierCombatTests(unittest.TestCase):
             from orion.combat import battle_ship
             target = battle_ship(game, game.ships[1]); target.x, target.y = 10, 4
             game.combat.ships[1] = target
-            drone_id = game.combat_launch_drones(1)[0]
+            launched = game.combat_launch_drones(1)
+            drone_id = next(i for i in launched if (8, 4) in reachable(game.combat, game.combat.ship(i)))
             game.combat_move(drone_id, 8, 4)
-            self.assertEqual(game.combat_fire(drone_id, 2), expected)
+            self.assertIn(drone_id, game.combat.moved)
+            # A pulse is a beam. Only projectile damage gets the interception penalty.
+            self.assertEqual(game.combat_fire(drone_id, 2), 3)
+            self.assertEqual(hit_damage(game.combat, target, "bomber_torpedo", 5), (expected, 0))
             self.assertEqual(GameState.from_dict(game.to_dict()), game)
 
     def test_carrier_loss_disables_only_its_drones_and_resolves_defeat(self):

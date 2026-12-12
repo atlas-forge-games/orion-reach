@@ -43,13 +43,14 @@ class WorkforceTests(unittest.TestCase):
         self.assertEqual(self.game.planet_yields(self.earth), (5, 8, 4))
         self.assertEqual(sum(getattr(self.earth, role) for role in WORKER_ROLES), 8)
 
-    def test_all_scientists_keep_minimum_industry_but_pause_growth_for_food(self):
+    def test_all_scientists_keep_minimum_industry_and_lose_population_to_starvation(self):
         self.game.set_workforce(0, 2, 0, 8)
         self.assertEqual(self.game.planet_yields(self.earth), (1, 8, 16))
         self.assertEqual(self.game.population_report(self.earth).balance, -2)
         self.game.queue_building(0, 2, "hydroponic_farm")
         self.game.advance_turn()
-        self.assertEqual((self.earth.population, self.earth.growth_progress), (8, 0))
+        self.assertEqual((self.earth.population, self.earth.growth_progress), (7, 0))
+        self.assertEqual(sum(getattr(self.earth, role) for role in WORKER_ROLES), 7)
         self.assertEqual(self.earth.construction_queue[0].progress, 1)
 
     def test_invalid_moves_and_allocation_fail_without_changing_anything(self):
@@ -102,6 +103,9 @@ class WorkforceTests(unittest.TestCase):
 
 class ProductionTests(unittest.TestCase):
     def setUp(self):
+        # The fixed buyout prices and scout hulls here predate size scaling.
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
         self.game = new_game(seed=2408, with_ai=False)
         self.earth = self.game.planet_at(0, 2)
 
@@ -205,6 +209,8 @@ class ProductionTests(unittest.TestCase):
 
 class WorkforceSaveTests(unittest.TestCase):
     def test_v11_migrates_both_current_worlds_and_stale_surveys_and_preserves_source(self):
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
         game = new_game(seed=2408)
         sid = game.opponent.home_system
         game.ships = [Ship(1, "scout", sid)]

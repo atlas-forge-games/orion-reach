@@ -54,7 +54,14 @@ def fight(game, limit=1500):
     raise AssertionError("Battle did not resolve")
 
 
-class GuardianRulesTests(unittest.TestCase):
+class LegacyGuardianCase(unittest.TestCase):
+    def setUp(self):
+        # The original guardian scenarios use eight-hull scouts and old ship prices.
+        from scenarios import use_research_layout
+        use_research_layout(self, legacy=True)
+
+
+class GuardianRulesTests(LegacyGuardianCase):
     def test_generation_is_rare_deterministic_and_away_from_both_homes(self):
         for size, count in (("Compact", 2), ("Standard", 4), ("Expansive", 4)):
             for seed in (0, 1, 42, 2408, 99999):
@@ -262,7 +269,7 @@ class GuardianRulesTests(unittest.TestCase):
         self.assertEqual(game.check_victory().winner, PLAYER)
 
 
-class GuardianExpansionTests(unittest.TestCase):
+class GuardianExpansionTests(LegacyGuardianCase):
     def test_sentinel_ruins_pay_the_victor_once_including_after_reload(self):
         for owner in (PLAYER, RIVAL):
             game, guardian, _ = encounter("ancient_sentinel", ("frigate",)*6, owner)
@@ -363,7 +370,7 @@ class GuardianExpansionTests(unittest.TestCase):
                 GameState.from_dict(data)
 
 
-class GuardianSaveTests(unittest.TestCase):
+class GuardianSaveTests(LegacyGuardianCase):
     def test_active_battle_roundtrips_after_each_action_and_resumes_identically(self):
         game, _, _ = encounter("crystal_guardian", ("frigate",)*5)
         restored = GameState.from_dict(game.to_dict())
@@ -407,6 +414,9 @@ class GuardianSaveTests(unittest.TestCase):
             expected.research_state(owner).legacy_black_holes = True
         expected.combat.accuracy = False
         expected.combat.shots_fired = 0
+        expected.combat.board_rows = 0
+        for ship in expected.combat.ships:
+            ship.large_hull = False
         self.assertEqual(GameState.from_dict(legacy_research_payload(legacy), version=16), migrated_statistics(expected))
         self.assertEqual(game.to_dict(), original)
 

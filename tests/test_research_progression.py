@@ -66,7 +66,7 @@ class ProgressionTests(unittest.TestCase):
             self.assertGreaterEqual(first, 3)
             self.assertGreater(last, first)
 
-    def test_every_facility_requires_research_reserves_a_slot_and_rejects_duplicates(self):
+    def test_advanced_facilities_require_research_and_reserve_a_slot_per_copy(self):
         for identifier in ADVANCED_FACILITIES:
             with self.subTest(facility=identifier):
                 game = self.game()
@@ -78,13 +78,21 @@ class ProgressionTests(unittest.TestCase):
                 before = planet.free_slots
                 game.queue_building(0, 2, identifier)
                 self.assertEqual(planet.free_slots, before-1)
-                with self.assertRaises(RuleError): game.queue_building(0, 2, identifier)
-                restored = GameState.from_dict(game.to_dict())
-                self.assertEqual(restored, game)
-                finish_building_next_turn(game)
-                self.assertIn(identifier, planet.buildings)
-                with self.assertRaises(RuleError): game.queue_building(0, 2, identifier)
+                game.queue_building(0, 2, identifier)
+                self.assertEqual(planet.free_slots, before-2)
                 self.assertEqual(GameState.from_dict(game.to_dict()), game)
+                for completed in (1, 2):
+                    finish_building_next_turn(game)
+                    self.assertEqual(planet.buildings.count(identifier), completed)
+                    self.assertEqual(planet.free_slots, before-2)
+                self.assertEqual(GameState.from_dict(game.to_dict()), game)
+                for _ in range(planet.free_slots):
+                    game.queue_building(0, 2, identifier)
+                self.assertEqual(planet.free_slots, 0)
+                full = game.to_dict()
+                with self.assertRaisesRegex(RuleError, 'slots'):
+                    game.queue_building(0, 2, identifier)
+                self.assertEqual(game.to_dict(), full)
 
     def test_research_and_industry_include_all_family_and_staff_bonuses(self):
         planet = self.game().planet_at(0, 2)
@@ -174,8 +182,21 @@ class ProgressionTests(unittest.TestCase):
         restored, _ = store.load(path)
         self.assertEqual((TECHNOLOGIES['pulse_beams'].tier, restored.technology.progress,
                           restored.technology.project_cost), (5, 1000, 1234))
+        defaults = balance.default_profile()['data']
         for section, table in original['data'].items():
             for identifier, entry in table.items():
+                if section == 'buildings':
+                    entry = dict(entry, enabled=True, growth_bonus=0, capacity_bonus=0, adaptation=0,
+                                 strain_relief=0, shield_capacity=0, interdiction_slow=0, interdiction_range=0)
+                if section == 'technologies':
+                    entry = dict(entry, enabled=True)
+                    if identifier == 'habitat_shields':
+                        entry['description'] = '+2 credits per desert or ice colony.'
+                if section == 'hulls':
+                    entry = {**entry, **{k: defaults[section][identifier][k]
+                                         for k in ('external_mounts', 'internal_bays', 'hangar_bays')}}
+                if section == 'biomes' and identifier == 'Tundra':
+                    identifier = 'Ice'
                 if section == 'minerals':
                     entry = {**entry, 'generation_weight': balance.default_profile()['data'][section][identifier]['generation_weight']}
                 if section == 'ships':
@@ -186,6 +207,8 @@ class ProgressionTests(unittest.TestCase):
                     entry = {**entry, 'resource_cost': 800, 'work_cost': 420}
                 if section == 'races':
                     entry = {k: v for k, v in entry.items() if k not in ('trade_threshold', 'envoy_bonus')}
+                    entry['abilities'] = [s.replace('Settle every biome;', 'Settle every solid-surface biome;')
+                                          for s in entry['abilities']]
                 if section == 'personalities':
                     entry = {k: v for k, v in entry.items() if k not in ('envoy', 'gift')}
                 if identifier == 'concord':
@@ -227,7 +250,7 @@ class ProgressionTests(unittest.TestCase):
         from orion.model import SaveError
         with self.assertRaises(SaveError): store.load(path)
 
-    def test_facilities_render_in_colony_catalogue_and_surface_and_hide_when_queued(self):
+    def test_repeatable_facilities_stay_available_in_the_catalogue_when_queued(self):
         import pygame as pg
         from orion.app import App
         app = App(self.root, capture=True)
@@ -246,7 +269,8 @@ class ProgressionTests(unittest.TestCase):
         app.game.resources = app.game.credits = 10000
         app.game.queue_building(0, 2, 'advanced_research_lab')
         app.render()
-        self.assertNotIn('build_advanced_research_lab', {b.key for b in app.buttons})
+        buttons = {b.key: b for b in app.buttons}
+        self.assertTrue(buttons['build_advanced_research_lab'].enabled)
         finish_building_next_turn(app.game)
         app.go('planet')
         app.render()

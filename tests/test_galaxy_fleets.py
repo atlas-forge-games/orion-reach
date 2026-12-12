@@ -205,6 +205,36 @@ class GalaxyFleetInterfaceTests(unittest.TestCase):
                 self.assertFalse(last.enabled)
                 self.assertEqual(last.rect, next_page)
 
+    def test_route_preview_fits_below_a_full_page_without_issuing_orders(self):
+        from orion.ui import text
+        from unittest.mock import patch
+        app, game = self.app, self.app.game
+        game.ships = [Ship(i, "scout", 0) for i in range(1, 15)]
+        game.next_ship_id = 15
+        app.open_map_fleet(1)
+        app.keyboard_mode = True
+        game.selected_system = next(s.id for s in game.systems
+                                    if not game.can_reach(s.id, ships=game.ships))
+        before = game.to_dict()
+        for size, scale in (((1440, 900), 100), ((1280, 800), 175), ((720, 1000), 175)):
+            with self.subTest(window=size, scale=scale):
+                app.window = pg.display.set_mode(size)
+                app.settings["ui_scale"] = scale
+                rows = []
+
+                def record(*args, **kwargs):
+                    box = text(*args, **kwargs)
+                    if box.top >= app.fleet_popup_rect.bottom:
+                        rows.append((args[1], box))
+                    return box
+
+                with patch("orion.galaxy_fleet_view.text", side_effect=record):
+                    app.render()
+                self.assertIn("Out of range", [label for label, _ in rows])
+                self.assertTrue(all(app.galaxy_layout.inspector.contains(box) for _, box in rows))
+                self.assertTrue(all(a.bottom <= b.top for (_, a), (_, b) in zip(rows, rows[1:])))
+                self.assertEqual(game.to_dict(), before)
+
     def test_click_fleet_select_subset_and_send_with_one_destination_click(self):
         self.click("map_fleet_1")
         self.assertEqual(self.app.screen, "galaxy")

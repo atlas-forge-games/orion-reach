@@ -12,7 +12,7 @@ os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 
 from orion import ai, coalitions, diplomacy, exploration, negotiations as rules
 from orion.model import GameState, RuleError, SaveError, Ship
-from orion.storage import Storage
+from orion.storage import SAVE_VERSION, Storage
 from scenarios import empty_fleet_game
 
 
@@ -53,7 +53,7 @@ class ProposalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = Storage(folder)
             restored, meta = store.load(store.save(game))
-            self.assertEqual(meta['version'], 65)
+            self.assertEqual(meta['version'], SAVE_VERSION)
             self.assertEqual(restored, game)
             rules.respond(restored, 'rival', True)
             self.assertTrue(getattr(restored.diplomacy, p.kind+'_active'))

@@ -11,7 +11,7 @@ from orion.empire import summarize_empire
 from orion.model import ConstructionProject, GameState, RuleError, SaveError, Ship
 from orion.population import farmer_output, farmers_needed
 from orion.research import gross_colony_yields
-from orion.storage import Storage
+from orion.storage import SAVE_VERSION, Storage
 from scenarios import fixed_start_game
 
 
@@ -45,6 +45,8 @@ class BuildingEconomyTests(unittest.TestCase):
         self.assertEqual(game.planet_yields(planet)[2], 4)
 
     def test_mines_scale_both_base_and_worker_output_and_round_after_stacking(self):
+        from scenarios import use_research_layout
+        use_research_layout(self)
         game = scenario()
         planet = game.planet_at(0, 2)
         planet.population, planet.farmers = 1, 0
@@ -115,7 +117,9 @@ class BuildingEconomyTests(unittest.TestCase):
         planet = game.planet_at(0, 2)
         planet.population, planet.farmers, planet.scientists = 1, 0, 1
         planet.buildings = ["research_lab"]*8
-        planet.construction_queue = [ConstructionProject("scout", progress=11)]
+        scout = ConstructionProject("scout")
+        scout.progress = scout.spec.work_cost-1
+        planet.construction_queue = [scout]
         game.credits = 0
         report = game.advance_turn()
         self.assertEqual((report.income, game.credits), (-15, -15))
@@ -126,7 +130,9 @@ class BuildingEconomyTests(unittest.TestCase):
             game.buy_construction(0, 2)
         for _ in range(8):
             game.demolish_building(0, 2, 0)
-        planet.population = 2  # Two credits cover the scout and repay one credit.
+        # Four credits pay one scout, two credits of interest, and one of principal.
+        self.assertEqual(game.debt_interest(), 2)
+        planet.population = 4
         self.assertEqual(game.advance_turn().income, 1)
         self.assertEqual(game.credits, -14)
         self.assertEqual(game, GameState.from_dict(game.to_dict()))
@@ -162,7 +168,9 @@ class BuildingEconomyTests(unittest.TestCase):
         game.diplomacy_action("trade")
         self.assertTrue(game.diplomacy.trade_active)
         self.assertEqual(game.credits, -15)
-        self.assertEqual(game.empire_rates[0], 4+game.diplomatic_yields()[0])
+        self.assertEqual(game.debt_interest(), 2)
+        self.assertGreater(game.diplomatic_yields()[0], 0)
+        self.assertEqual(game.empire_rates[0], 4-2+game.diplomatic_yields()[0])
         self.assertIsNotNone(game.diplomacy_error("gift"))
 
     def test_ai_accounts_for_paid_queues_and_recovers_an_insolvent_colony(self):
@@ -181,7 +189,12 @@ class BuildingEconomyTests(unittest.TestCase):
                 break
         self.assertGreater(game.empire_rates_for("rival")[0], 0)
         self.assertGreaterEqual(game.population_report(planet).balance, 0)
-        self.assertTrue(any(b in ("solar_array", "fusion_plant") for b in planet.buildings))
+        # Selling surplus laboratories can also remove the original power deficit.
+        self.assertEqual(game.planet_energy(planet).efficiency, 1)
+        self.assertIn("trade_center", planet.buildings)
+        debt = game.opponent.credits
+        game.advance_turn()
+        self.assertGreater(game.opponent.credits, debt)
         self.assertEqual(game, GameState.from_dict(game.to_dict()))
 
     def test_debt_save_roundtrip_and_old_versions_still_reject_negative_banks(self):
@@ -191,7 +204,7 @@ class BuildingEconomyTests(unittest.TestCase):
             storage = Storage(folder)
             path = storage.save(game)
             original = path.read_bytes()
-            self.assertEqual(json.loads(original)["version"], 52)
+            self.assertEqual(json.loads(original)["version"], SAVE_VERSION)
             self.assertEqual(storage.load(path)[0], game)
             self.assertEqual(path.read_bytes(), original)
         with self.assertRaises(SaveError):

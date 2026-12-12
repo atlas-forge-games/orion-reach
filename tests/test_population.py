@@ -1,4 +1,4 @@
-from scenarios import legacy_research_payload
+from scenarios import legacy_research_payload, use_research_layout
 from scenarios import legacy_economy
 """Local food, deterministic growth, production timing, AI and save continuity."""
 
@@ -27,6 +27,8 @@ from orion.victory import CampaignResult
 
 class PopulationRulesTests(unittest.TestCase):
     def setUp(self):
+        # These fixtures use the original farming and colony biology tree.
+        use_research_layout(self, legacy=True)
         self.game = new_game(seed=2408, with_ai=False)
         self.earth = self.game.planet_at(0, 2)
 
@@ -245,6 +247,8 @@ class PopulationSaveTests(unittest.TestCase):
             self.assertEqual(storage.load(storage.save(restored))[0], game)
 
     def test_v10_migrates_planets_and_surveys_without_rewriting_or_losing_fields(self):
+        # The credit-paid projects must use the same historical prices as the v10 loader.
+        use_research_layout(self, legacy=True)
         game = new_game(seed=2408)
         home = game.opponent.home_system
         game.ships = [Ship(1, "scout", home)]
@@ -290,8 +294,9 @@ class PopulationSaveTests(unittest.TestCase):
                     planet.farmers, planet.scientists = min(2, planet.population), 0
             expected["statistics"] = migrated_statistics(history_source).statistics
             self.assertEqual(restored.to_dict(), expected)
-            self.assertEqual(json.loads(storage.save(restored).read_text())["version"], SAVE_VERSION)
-        self.assertEqual(SAVE_VERSION, 52)
+            current = storage.save(restored)
+            self.assertEqual(json.loads(current.read_text())["version"], SAVE_VERSION)
+            self.assertEqual(storage.load(current)[0], restored)
 
     def test_invalid_growth_progress_in_planets_and_surveys_is_rejected(self):
         game = new_game(seed=2408)

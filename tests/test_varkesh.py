@@ -22,7 +22,7 @@ from orion.exploration import record_survey, refresh
 from orion.ground_combat import forces, resolve
 from orion.model import ConstructionProject, GameState, Planet, RuleError, SaveError, Ship
 from orion.population import farmers_needed
-from orion.storage import Storage
+from orion.storage import SAVE_VERSION, Storage
 from scenarios import empty_fleet_game, fixed_start_game, place_near
 
 
@@ -429,7 +429,10 @@ class RaidNewsAndAITests(unittest.TestCase):
         game = fixed_start_game(seed=2408, race_id="terran", rival_race_id="varkesh", fog_of_war=False)
         place_near(game, game.opponent.home_system, distance=9)
         game.planet_at(0, 2).garrison = 100
-        spare_colony(game, "player")
+        undefended = spare_colony(game, "player")
+        # Keep the three inhabitants alive while the raiders travel to Mercury.
+        undefended.buildings.append("hydroponic_farm")
+        self.assertGreaterEqual(game.population_report(undefended).balance, 0)
         refresh(game)
         saw_battle = False
         for _ in range(12):
@@ -529,7 +532,7 @@ class SlaveSaveTests(unittest.TestCase):
             original = path.read_bytes()
             self.assertEqual(store.load(path)[0], game)
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(json.loads(original)["version"], 52)
+            self.assertEqual(json.loads(original)["version"], SAVE_VERSION)
 
 
 class VarkeshInterfaceTests(unittest.TestCase):

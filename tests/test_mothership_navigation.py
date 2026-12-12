@@ -145,11 +145,20 @@ class MothershipSystemTests(unittest.TestCase):
         self.app.render()
         self.assertEqual(known_owners(game, origin), ('player',))
         self.assertEqual(label_bands(game, origin)[1][0][2], self.app.empire_color('player'))
-        x, y = map(int, self.app.star_pos(origin))
-        # The thin ring is antialiased, including at fractional interface sizes.
-        ring = tuple(self.app.canvas.get_at((x+10, y)))[:3]
-        self.assertTrue(all(abs(actual-expected) <= 8 for actual, expected in
-                            zip(ring, self.app.empire_color('player'))))
+        # Sample the rendered annulus in native pixels. The thin ring blends
+        # with the star glow at fractional scales, preserving its blue hue.
+        import pygame as pg
+        from orion.galaxy_star_art import star_zoom_scale
+        canvas = self.app.canvas
+        x, y = canvas.point(self.app.star_pos(origin))
+        radius = round(11 * canvas.scale * star_zoom_scale(self.app.map_camera.zoom))
+        expected = self.app.empire_color('player')
+        for sx, sy in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            arc = [pg.Surface.get_at(canvas, (x+sx*i, y+sy*j))[:3]
+                   for i in range(1, radius+1) for j in range(1, radius+1)
+                   if radius-2 <= (i*i+j*j)**.5 <= radius+1]
+            self.assertTrue(any(c[2] >= 180 and all(abs(v/c[2]-e/expected[2]) < .1
+                                                    for v, e in zip(c, expected)) for c in arc))
         game.send_ships([s.id for s in game.ships], dest.id)
         self.assertEqual(known_owners(game, origin), ('player',))
         advance(game)

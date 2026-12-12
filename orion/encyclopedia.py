@@ -17,7 +17,7 @@ from .production import ASCENSION_GATE, SHIP_TYPES
 from . import production as production_balance
 from . import ship_scaling
 from .races import SETUP_RACES
-from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, ResearchState
+from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, ResearchState, choices
 
 
 CATEGORIES = {
@@ -252,17 +252,18 @@ def articles():
                       "Values use Solid mineral richness, before empire bonuses. Benefits require the building to operate.")]
         result.append(Article("building_"+spec.id, "buildings", spec.name, "Building · base values", tuple(sections)))
     for spec in sorted(TECHNOLOGIES.values(), key=lambda s: (s.branch, s.tier, s.name)):
-        if spec.id == "ascension_theory":
+        if not spec.enabled or spec.id == "ascension_theory":
             continue
-        finale = False
-        branch = "Ascension" if finale else BRANCHES[spec.branch].name
-        tier = "Finale" if finale else "Tier "+TIER_NAMES[spec.tier-1]
-        alternative = next((t.name for t in TECHNOLOGIES.values() if t.branch == spec.branch and t.tier == spec.tier and t.id != spec.id), None)
+        branch = BRANCHES[spec.branch].name
+        tier = "Tier "+TIER_NAMES[spec.tier-1]
+        alternatives = [t.name for t in choices(spec.branch, spec.tier)
+                        if t.id not in (spec.id, "ascension_theory")]
         sections = [("FIELD", branch+" · "+tier), ("RESEARCH COST", f"{spec.cost:,} RP"), ("EFFECT", spec.description),
-                    ("PREREQUISITE", "Complete all research required for your campaign; science victory must be enabled." if finale else
-                     "Complete the preceding tiers in this branch." if spec.tier > 1 else "The first tier in this branch.")]
-        if alternative:
-            sections.append(("EXCLUSIVE ALTERNATIVE", alternative+". Completing either technology closes the other choice in this tier."))
+                    ("PREREQUISITE", "Complete the preceding tiers in this branch." if spec.tier > 1
+                     else "The first tier in this branch.")]
+        if alternatives:
+            heading = "EXCLUSIVE ALTERNATIVE" if len(alternatives) == 1 else "EXCLUSIVE ALTERNATIVES"
+            sections.append((heading, ", ".join(alternatives)+". You can choose only one technology in this tier."))
         result.append(Article("technology_"+spec.id, "research", spec.name, f"{tier} · {spec.cost:,} RP", tuple(sections)))
     roles = {"colony_ship": "Establish a new colony on a suitable, unclaimed world. Consumed on settlement.",
              "outpost_ship": "Establish an unarmed refuelling outpost on any uncolonized solid-surface planet, regardless of habitability. Surface outposts exclude gas giants; an outpost ship can instead supply an orbital station foundation there for an additional construction payment. Consumes the ship. Only one outpost may exist per solar system, across all empires. Outposts extend fuel range and observe the local system, but have no population, production or upkeep. An owned outpost can be replaced by a colony using a colony ship. Enemy armed ships can attack it from the planet overview after defeating orbital defenders; destruction removes its fuel coverage.",

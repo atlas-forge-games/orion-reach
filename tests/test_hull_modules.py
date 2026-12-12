@@ -39,7 +39,7 @@ class HullModuleTests(unittest.TestCase):
         balance.activate(profile)
         self.addCleanup(lambda: balance.activate(previous))
 
-    def test_four_graviton_weapons_fit_every_hull_and_a_fifth_is_rejected_atomically(self):
+    def test_legacy_weapon_slots_and_current_external_mount_limits(self):
         for kind, damage, price, work in (('frigate',64,230,146), ('destroyer',64,245,155),
                                         ('cruiser',128,470,298), ('carrier',128,500,316),
                                         ('battleship',192,730,462), ('titan',256,1020,644)):
@@ -48,9 +48,16 @@ class HullModuleTests(unittest.TestCase):
                 game.technology.completed = list(TECHNOLOGIES)
                 design = game.save_design('Four mounts', kind, ['graviton']*4)
                 self.assertEqual((design.damage, design.resource_cost, design.work_cost), (damage,price,work))
+                # Old designs always had four slots. New capital ships have six.
+                self.assertIsNone(loadout_error(kind, ['graviton']*4, fit_version=2))
+                self.assertIn('weapon slots', loadout_error(kind, ['graviton']*5, fit_version=2))
+                limit = 6 if kind in ('battleship', 'titan') else 4
+                full = game.save_design('Full', kind, ['graviton']*limit)
+                self.assertEqual(len(full.mounts), limit)
+                self.assertEqual(full.damage, damage*limit//4)
                 before = game.to_dict()
-                with self.assertRaisesRegex(RuleError, 'weapon slots'):
-                    game.save_design('Too many', kind, ['graviton']*5)
+                with self.assertRaisesRegex(RuleError, f'{limit} external weapon mounts'):
+                    game.save_design('Too many', kind, ['graviton']*(limit+1))
                 self.assertEqual(game.to_dict(), before)
         modules = ['laser']*4+['armor','point_defense','engine']
         self.assertIsNone(loadout_error('frigate', modules, list(TECHNOLOGIES)))
@@ -129,14 +136,20 @@ class HullModuleTests(unittest.TestCase):
         self.assertEqual((action['kind'],action['target_id']),('fire',3))
         for kind in HULLS:
             design = auto_design(kind,tuple(sorted(TECHNOLOGIES)))
-            self.assertEqual(design.fit_version,2)
-            self.assertIsNone(loadout_error(kind,design.modules,list(TECHNOLOGIES)))
-            self.assertEqual(sum(MODULES[m].category=='weapon' for m in design.modules),4)
+            from orion.ship_fitting import placement_error
+            self.assertEqual(design.fit_version, 3)
+            self.assertIsNone(loadout_error(kind, design.modules, list(TECHNOLOGIES), fit_version=3))
+            self.assertIsNone(placement_error(kind, design.modules, design.mounts))
+            fitted = [m for slot, m in design.mounts if slot.startswith('weapon_')]
+            self.assertEqual(len(fitted), HULLS[kind].external_mounts)
+            self.assertIn('flak', fitted)
+            self.assertEqual(sum(MODULES[m].category == 'weapon' for m in fitted), len(fitted)-1)
 
     def test_ai_builds_slot_fitted_ships_from_the_start_and_pays_for_the_modules(self):
         game = campaign()
         design = game.production_design('frigate',RIVAL)
-        self.assertEqual((design.fit_version,design.damage),(2,20))
+        self.assertEqual((design.fit_version, design.damage), (3, 15))
+        self.assertCountEqual(design.modules, ['laser']*3 + ['point_defense', 'armor'])
         system, planet = game.headquarters(RIVAL)
         before = game.resources_for(RIVAL)
         price = game.project_price('frigate',RIVAL)
@@ -167,7 +180,10 @@ class HullModuleTests(unittest.TestCase):
                     hull.pop(key)
             def old_designs(value):
                 if isinstance(value,dict):
-                    value.pop('fit_version',None)
+                    if 'fit_version' in value:
+                        self.assertEqual(value.pop('fit_version'), 1)
+                        self.assertFalse(value.pop('mounts'))
+                        self.assertFalse(value.pop('improvements'))
                     value.pop('board_rows',None)
                     value.pop('large_hull',None)
                     for item in value.values(): old_designs(item)

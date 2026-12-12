@@ -74,7 +74,7 @@ class TypographyTests(unittest.TestCase):
                 rect = original(*args, **kwargs)
                 drawn.append((args[1], rect))
                 return rect
-            with patch('orion.ui.text', side_effect=record):
+            with patch('orion.console_theme.text', side_effect=record):
                 button.draw(canvas)
             self.assertTrue(drawn[0][0], label)
             self.assertEqual(drawn[0][0], label)

@@ -336,6 +336,11 @@ class VictorySetupScreenTests(unittest.TestCase):
         self.assertNotIn("research_ascension", buttons)
         self.assertFalse(buttons["objectives_council"].enabled)
         self.assertNotIn("gate_build", buttons)
+        # Improvements remain available after the last exclusive tier.
+        from orion.improvements import MAX_LEVEL, TRACKS, available_targets, key_for
+        self.assertTrue(self.app.needs_research_choice())
+        state = self.app.game.technology
+        state.improvements = {key_for(m, t): MAX_LEVEL for m in available_targets(state) for t in TRACKS}
         self.assertFalse(self.app.needs_research_choice())
         self.app.show_research_overview()
         self.app.go("research")

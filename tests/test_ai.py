@@ -109,6 +109,12 @@ class AIRulesTests(unittest.TestCase):
                 frontier = next(s for s in game.systems if s.id not in (0, home)
                                 and any(p.habitability > 0 for p in s.worlds))
                 place_near(game, frontier.id, anchor=home)
+                # The Expansive seed has just one open world between the home
+                # system and the frontier. Put a second target within reach.
+                if size == "Expansive":
+                    second = next(s for s in game.systems if s.id not in (0, home, frontier.id)
+                                  and any(game.can_settle(p, RIVAL) for p in s.worlds))
+                    place_near(game, second.id, anchor=home, distance=4)
                 expected_credits = game.credits
                 # Fleet maintenance delays the first research in the poorest
                 # tiny-home fixture until turn 430; still verify development.
@@ -322,9 +328,7 @@ class AIInterfaceTests(unittest.TestCase):
     def click(self, key):
         self.app.render()
         button = next(b for b in self.app.buttons if b.key == key)
-        x, y = button.rect.center
-        v = self.app.viewport
-        pos = (v.x+round(x*v.w/1440), v.y+round(y*v.h/900))
+        pos = self.app.window_pos(button.rect.center)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()
@@ -332,8 +336,8 @@ class AIInterfaceTests(unittest.TestCase):
     def test_add_rival_to_old_campaign_and_advance_through_real_controls(self):
         self.app.game = new_game(seed=2408, with_ai=False)
         self.app.game.set_trade_goods(0, 2)
-        self.click("open_empire")
-        self.click("empire_rival")
+        self.click("open_diplomacy")
+        self.click("diplomacy_add_rival")
         self.assertEqual(self.app.screen, "rival")
         self.click("add_rival")
         self.assertEqual(self.app.screen, "contact")
@@ -351,8 +355,8 @@ class AIInterfaceTests(unittest.TestCase):
         self.click("resume")
         self.assertEqual(self.app.screen, "rival")
         self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
-        self.assertEqual(self.app.screen, "empire")
-        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_i, mod=0))
+        self.assertEqual(self.app.screen, "diplomacy")
+        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=0))
         self.assertEqual(self.app.screen, "galaxy")
 
     def test_rival_survey_disables_build_cancel_demolish_and_ship_controls(self):
@@ -363,7 +367,8 @@ class AIInterfaceTests(unittest.TestCase):
         game.queue_building(rival.home_system, rival.home_planet, "mine", owner=RIVAL)
         self.click("open_empire")
         self.assertEqual([b.key for b in self.app.buttons if b.key.startswith("empire_colony_")], ["empire_colony_0_2"])
-        self.click("empire_rival")
+        self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=0))
+        self.click("diplomacy_intelligence")
         self.click(f"rival_colony_{rival.home_system}_{rival.home_planet}")
         self.assertEqual(self.app.screen, "planet")
         self.assertFalse(any(b.key == "colonize_planet" for b in self.app.buttons))

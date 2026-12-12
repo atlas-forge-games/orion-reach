@@ -42,12 +42,17 @@ def varied_empire():
 
 class EmpireReportTests(unittest.TestCase):
     def test_totals_cover_all_colonies_and_reserved_slots(self):
+        from scenarios import use_research_layout
+        use_research_layout(self)
         game = varied_empire()
         self.assertEqual(summarize_empire(game), EmpireSummary(
-            colonies=4, population=17, industry=30, income=-4, gross_income=17, maintenance=21, research=11,
+            colonies=4, population=17, industry=27, income=-4, gross_income=17, maintenance=21, research=11,
             used_slots=11, capacity=28, projects=1, idle=3,
             food_produced=12, food_consumed=17, food_shortages=3,
-            resources=8, energy_generated=48, energy_demand=30, energy_shortages=1))
+            resources=13, energy_generated=48, energy_demand=30, energy_shortages=1))
+        # Local strain is applied before the report adds the colonies together.
+        self.assertEqual([game.planet_yields(p)[0] for _, p in game.settlements()], [1, 15, 2, 9])
+        self.assertEqual([game.planet_resources(p) for _, p in game.settlements()], [1, 1, 9, 2])
         self.assertEqual(game.empire_rates, (-4, 11))
         colony_rows(game, "full", "population", True)
         self.assertEqual(summarize_empire(game).colonies, 4)

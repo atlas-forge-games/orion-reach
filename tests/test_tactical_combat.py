@@ -182,8 +182,9 @@ class TacticalRulesTests(unittest.TestCase):
             self.assertEqual((battle.ship(1).position, battle.ship(3).position), ((3, 6), (20, 6)))
             self.assertEqual(restored.ships, game.ships)
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(storage.load(storage.save(restored))[0], restored)
-        self.assertEqual(SAVE_VERSION, 53)
+            loaded, meta = storage.load(storage.save(restored))
+            self.assertEqual(meta["version"], SAVE_VERSION)
+            self.assertEqual(loaded, restored)
 
     def test_invalid_coordinates_weapons_or_action_flags_are_rejected(self):
         game = encounter()
