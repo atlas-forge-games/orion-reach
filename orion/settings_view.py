@@ -9,7 +9,7 @@ from .ui import CYAN, GOLD, INK, LINE, MUTED, arrow, font, panel, paragraph, tex
 
 
 SECTIONS = {
-    "graphics": ("Graphics", "Display mode, animated effects and system zoom.", "fullscreen"),
+    "graphics": ("Graphics", "Display, animation, system zoom and planetary weather.", "fullscreen"),
     "sound": ("Sound", "Music, volume and sound effects.", "music"),
     "gameplay": ("Gameplay", "Autosaving and campaign preferences.", "autosave"),
     "interface": ("Interface", "Text size, galaxy map style and colors.", "ui_scale_100"),
@@ -58,9 +58,12 @@ def draw_sidebar(app):
 
 def draw_graphics(app):
     toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320, 88)
-    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 420, 88)
-    toggle(app, "system_zoom", "System zoom", "Zoom between the galaxy map and surveyed systems. Turn off to switch instantly.", 520, 88)
-    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 620, 88)
+    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 418, 88)
+    toggle(app, "system_zoom", "System zoom", "Zoom between the galaxy map and surveyed systems. Turn off to switch instantly.", 516, 88)
+    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 614, 88)
+    note = ("Weather and city lights. Hold the right mouse button on a planet for a close-up."
+            if app.settings["animated_background"] else "Paused while Animated effects is off.")
+    toggle(app, "living_environments", "Living environments", note, 712, 88)
 
 
 def draw_sound(app):

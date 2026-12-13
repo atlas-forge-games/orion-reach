@@ -1,3 +1,10 @@
+# Planet weather
+
+The seamless rain loop in `valley-rain.ogg` and the short rumble in
+`distant-thunder.ogg` were synthesized for Age of the Stars from layered
+filtered noise. The Sound effects setting controls both. They only play on a visible,
+rainy planet with Living environments and Animated effects enabled.
+
 # System zoom
 
 The short stereo cues in `zoom-in.wav` and `zoom-out.wav` were synthesized

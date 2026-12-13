@@ -193,6 +193,8 @@ class SystemZoom:
                       .15+.85*rng.random()**3) for _ in range(700)]
         game, system = app.game, self.system
         tiles = system_layout(system.worlds, area=view.worlds)
+        self.living = (app.settings["living_environments"] and app.settings["animated_background"]
+                       and game.system_visible(system.id))
         self.worlds = []
         for world, center, diameter, hit in tiles:
             offset = (pg.Vector2(center)-view.star[0])*self.scale
@@ -306,7 +308,7 @@ class SystemZoom:
                 system_art.orbit(self.stage, (px, py), diameter, width, ships, t, front=False)
             system_art.world_art(self.stage, world, seed, (px, py), diameter, t,
                                  earth=world.biome == "Terran" and world.name == "Earth",
-                                 projection_size=max(8, round(diameter*self.scale)))
+                                 living=self.living, projection_size=max(8, round(diameter*self.scale)))
             if ships:
                 system_art.orbit(self.stage, (px, py), diameter, width, ships, t, front=True)
         if opacity < 1:

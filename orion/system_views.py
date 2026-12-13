@@ -313,7 +313,12 @@ def _planets(app, system, live, fleet, guardian, t):
     sun_center, radius = view.star
     old_clip = surface.get_clip()
     surface.set_clip(view.space)
-    system_art.backdrop(surface, view.space, sun_center, radius, system.kind, tiles, t, view.title.h)
+    living = live and app.settings["living_environments"] and app.settings["animated_background"]
+    inspecting = app.orbit_inspection if living else None
+    # Once the close-up fills the view, skip all obscured bodies and orbits.
+    covered = inspecting and (not app.settings["system_zoom"] or t-inspecting[1] >= .48)
+    if not covered:
+        system_art.backdrop(surface, view.space, sun_center, radius, system.kind, tiles, t, view.title.h)
     # Anchor one representative orbit at a settlement. Fleet membership is system-wide.
     anchor = next((w for w in system.worlds if w.owner == PLAYER), None)
     if anchor is None:
@@ -333,6 +338,18 @@ def _planets(app, system, live, fleet, guardian, t):
     active = next((w for w in system.worlds if w.id == app.preview_world), None)
     if active is None:
         active = next((w for w in system.worlds if w.id == game.selected_planet), anchor)
+    inspection = None
+    if inspecting:
+        selected, _ = inspecting
+        target = next((tile for tile in tiles if tile[0].id == selected), None)
+        if target:
+            active = target[0]
+            ships = fleet[:3 if target[3].w >= 200 else 1] if active is anchor else []
+            inspection = target, ships
+            if covered:
+                surface.set_clip(old_clip)
+                _details(app, active, live)
+                return inspection
     for tile in tiles:
         world, center, diameter, hit = tile
         ships = fleet if world is anchor else []
@@ -340,7 +357,8 @@ def _planets(app, system, live, fleet, guardian, t):
         if ships:
             system_art.orbit(surface, center, diameter, hit.w, samples, t, front=False)
         system_art.world_art(surface, world, visual_seed(game, system, world), center, diameter, t,
-                             earth=world.biome == "Terran" and world.name == "Earth")
+                             earth=world.biome == "Terran" and world.name == "Earth",
+                             living=living)
         if world is active:
             system_art.selection(surface, center, diameter, t)
         if ships:
@@ -360,6 +378,35 @@ def _planets(app, system, live, fleet, guardian, t):
     draw_system_portal(app, system)
     surface.set_clip(old_clip)
     _details(app, active, live)
+    return inspection
+
+
+def _inspect_world(app, system, t, tile, ships):
+    """Hold the secondary mouse button for a closer look without navigating."""
+    _, start = app.orbit_inspection
+    view, surface = app.solar_layout, app.canvas
+    world, pos, size, hit = tile
+    area = view.space
+    blend = min(1., max(0., (t-start)/.48)) if app.settings["system_zoom"] else 1.
+    blend = blend*blend*(3-2*blend)
+    focus = pg.Vector2(pos).lerp(area.center, blend)
+    diameter = size+(min(area.w*.83, area.h*.81)-size)*blend
+    clip = surface.get_clip()
+    surface.set_clip(area)
+    sky = system_art.inspect_sky(surface.rect(area).size)
+    sky.set_alpha(None if blend >= .25 else round(255*blend*4))
+    pg.Surface.blit(surface, sky, surface.rect(area))
+    width = hit.w+(area.w*.91-hit.w)*blend
+    if ships:
+        system_art.orbit(surface, focus, diameter, width, ships, t, front=False, track_visible=False)
+    system_art.world_art(surface, world, visual_seed(app.game, system, world), focus, diameter, t,
+                         earth=world.biome == "Terran" and world.name == "Earth",
+                         living=True, inspect=True, projection_size=round(area.h*.81*surface.scale))
+    if ships:
+        system_art.orbit(surface, focus, diameter, width, ships, t, front=True, track_visible=False)
+    if blend == 1:
+        centered(surface, "Release to return to the system", area.centerx, area.bottom-21, 14, MIST)
+    surface.set_clip(clip)
 
 
 def draw_hyperlane_button(app, x):
@@ -389,13 +436,15 @@ def draw_system(app):
     guardian = monsters.at(game, system.id) if status else None
     t = app.time if app.settings["animated_background"] else 0
     hover = (draw_observer_header if game.is_observer else draw_galaxy_header)(app)
-    _planets(app, system, live, fleet, guardian, t)
+    inspection = _planets(app, system, live, fleet, guardian, t)
     _title(app, system, homes)
     _activity(app, system, live, fleet, status, guardian)
     _homes(app, system, homes)
     if system.megastructure:
         from .megastructure_view import draw_ribbon
         draw_ribbon(app, system, live)
+    if inspection:
+        _inspect_world(app, system, t, *inspection)
     draw_galaxy_commands(app)
     from .campaign_navigation import draw as draw_navigation
     draw_navigation(app)

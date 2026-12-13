@@ -7,13 +7,14 @@ import math
 import random
 import pygame as pg
 
-from .building_art import draw_building_art
+from .building_art import building_sprite, draw_building_art
 from .buildings import BUILDINGS
 from .console_theme import console_frame
 from . import colony_layout, colony_life_art, road_art
 from .economy import building_status, energy_report
 from .model import PLAYER, RIVAL
 from .planet_surface_art import surface_background
+from .planet_weather import Environment
 from .production import SHIP_TYPES
 from .ui import CYAN, GOLD, INK, MUTED, RIVAL_COLOR, panel, text, text_image
 
@@ -150,6 +151,13 @@ def fallback_landscape(biome, seed, size, settled):
     return image
 
 
+@lru_cache(maxsize=3)
+def _landscape_view(image, size):
+    """The native crop stays fixed as clouds move across it."""
+    crop = pg.Rect((0, 0), size).fit(image.get_rect())
+    return pg.transform.smoothscale(image.subsurface(crop), size)
+
+
 def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
     surface = app.canvas
     rect = pg.Rect(rect)
@@ -157,25 +165,28 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
     surface.set_clip(rect.clip(old_clip))
     seed = f"{game.seed}:{system.id}:{planet.id}"
     terrain = landscape(planet.biome, seed, rect.size, planet.colonized)
+    area = surface.rect(rect) if hasattr(surface, "rect") else rect
     if getattr(surface, 'layout', None):
-        surface.blit_cover(terrain, surface.rect(rect))
+        pg.Surface.blit(surface, _landscape_view(terrain, area.size), area)
     else:
         surface.blit(terrain, rect)
+    live = game.system_visible(system.id)
+    animated = live and app.settings["animated_background"]
+    seconds = max(0., app.time-app.colony_traffic_start) if animated else 0.
+    weather = None
+    if seconds and app.settings["living_environments"] and not planet.habitat:
+        weather = Environment(area, planet.biome, seed, app.time, seconds)
+        app.weather_cue = weather.audio
+    lamps = weather.lamps if weather else None
     if planet.outpost_owner:
+        if weather:
+            weather.draw(surface, terrain)
         from .outpost_view import draw_surface_outpost
         draw_surface_outpost(app, rect, game, system, planet)
         surface.set_clip(old_clip)
         return
-    if framed:
-        pg.draw.rect(surface, (10, 20, 29), (rect.x, rect.y, rect.w, 35))
-        text(surface, "ATMOSPHERE" if planet.is_gas_giant else "PLANET SURFACE", (rect.x+18, rect.y+12), 10, GOLD, "mono", 2)
-    summary = (f"{len(planet.buildings)} built · {len(planet.building_projects)} queued / {planet.building_capacity} slots"
-               if planet.colonized else "GAS GIANT · NOT COLONIZABLE" if planet.is_gas_giant else f"{planet.biome.upper()} · UNSETTLED")
-    if framed:
-        text(surface, summary, (rect.right-18, rect.y+11), 11, INK, "mono", right=True)
     items = scene_buildings(game, system.id, planet)
     sites = colony_layout.layout([item.key for item in items], planet.surface_layout)
-    live = game.system_visible(system.id)
     status = {}
     operating = set(range(len(planet.buildings))).difference(planet.disabled_buildings)
     if live and planet.buildings:
@@ -188,10 +199,8 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         reserved = tuple((item.asset_id, tuple(sites[item.key])) for item in items if not item.completed)
         entrances = road_art.draw_roads(surface, rect, planet.biome, seed, completed)
         active = tuple(item.slot is None or item.slot in operating for item in items if item.completed)
-        animated = live and app.settings["animated_background"]
-        seconds = max(0., app.time-app.colony_traffic_start) if animated else 0.
         props = colony_life_art.prepare(surface, rect, planet.biome, seed, completed, reserved,
-                                        planet.population, entrances, active, seconds)
+                                        planet.population, entrances, active, seconds, lamps=lamps)
     placements = [(item, pg.Rect(colony_layout.sprite_box(rect, sites[item.key])))
                   for item in sorted(items, key=lambda it: sites[it.key][1])]
     # Interleave the vehicles with the foundations they pass. Labels and
@@ -200,9 +209,20 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         while props and props[-1][0] <= sites[item.key][1]:
             _, sprite, placed = props.pop()
             pg.Surface.blit(surface, sprite, placed)
-        draw_building_art(surface, item.asset_id, target, alpha=255 if item.completed else 115)
+        placed = draw_building_art(surface, item.asset_id, target, alpha=255 if item.completed else 115)
+        if lamps and item.completed and (item.slot is None or item.slot in operating):
+            lamps.building(surface, item.asset_id, building_sprite(item.asset_id, target.size), placed)
     for _, sprite, placed in reversed(props):
         pg.Surface.blit(surface, sprite, placed)
+    if weather:
+        weather.draw(surface, terrain)
+    if framed:
+        pg.draw.rect(surface, (10, 20, 29), (rect.x, rect.y, rect.w, 35))
+        text(surface, "ATMOSPHERE" if planet.is_gas_giant else "PLANET SURFACE", (rect.x+18, rect.y+12), 10, GOLD, "mono", 2)
+    summary = (f"{len(planet.buildings)} built · {len(planet.building_projects)} queued / {planet.building_capacity} slots"
+               if planet.colonized else "GAS GIANT · NOT COLONIZABLE" if planet.is_gas_giant else f"{planet.biome.upper()} · UNSETTLED")
+    if framed:
+        text(surface, summary, (rect.right-18, rect.y+11), 11, INK, "mono", right=True)
     sx, sy = rect.w/colony_layout.WIDTH, rect.h/colony_layout.HEIGHT
     for item, target in placements:
         hx, hy, hw, hh = colony_layout.footprint(sites[item.key])
@@ -225,7 +245,8 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         button = app.button("surface_"+item.key, "", hit, action, "hotspot", enabled=live)
         active = app.is_active(button)
         color = GOLD if active or not item.completed else app.empire_color(planet.owner)
-        draw_building_art(surface, item.asset_id, target, alpha=255 if item.completed else 115)
+        if not weather:
+            draw_building_art(surface, item.asset_id, target, alpha=255 if item.completed else 115)
         label = item.label
         name_image = text_image(label, 12, INK)
         caption_image = text_image(caption, 10, color)

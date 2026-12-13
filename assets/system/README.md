@@ -11,7 +11,10 @@ map. Other Terran worlds use generated continents. The cloud mask rotates
 independently. The lights mask is a stylized settlement pattern, visible
 only on the night side of an inhabited planet. The lava mask adds fissures
 to volcanic terrain. Keep the lights and lava masks the same size as the
-Earth and volcanic maps respectively.
+Earth and volcanic maps respectively. The cloud and lights masks share the
+same projection grid. With Living environments enabled, a second wind layer,
+cloud shadows and rotating storms are computed at runtime. City lights use
+the surveyed planet's terrain and population, independently of lava.
 
 The stellar layers use a 2048 × 1024 plasma texture, a cropped corona and a
 4 × 5 sheet of solar prominence samples. The star class controls the palette.

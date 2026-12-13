@@ -72,6 +72,26 @@ in **Settings → Graphics** also controls the solar system animation.
 
 ![The Sol system with Earth selected and a colony ship in orbit](screenshots/sol_system.png)
 
+### Living environments
+
+Hold the right mouse button over a visible planet or its name for a close-up.
+Release it or press Esc to return. Left-click still opens the planet. With
+**System zoom** off, the close-up appears immediately.
+
+Planetary skies and settlements follow a local 108-second daylight cycle.
+Look for cloud shadows, rain and lightning on temperate and ocean worlds,
+dust on deserts, snow and auroras on ice planets, glowing lava and ash
+on volcanic worlds, mist on toxic planets and meteors over barren terrain.
+On populated worlds, lights spread as populations grow. Operating buildings,
+homes, streetlights and passing traffic light up at dusk. These effects use
+the display clock. They never advance a turn or affect production, travel,
+visibility or saved campaign data.
+
+**Settings → Graphics → Living environments** is on by default. Switch it off
+for the previous visuals. Switching off **Animated effects** pauses the feature
+while keeping its saved preference. **Settings → Sound → Sound effects**
+also controls rain and distant thunder. Stored surveys receive no live weather.
+
 ## Local hot seat
 
 Choose **New Game**, select the first civilization, and click **Local hot seat ·

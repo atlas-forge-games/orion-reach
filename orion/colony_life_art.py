@@ -78,9 +78,11 @@ def _walkways(biome, paths, courts, size):
     return pg.transform.smoothscale(image, target), offset
 
 
-def prepare(surface, rect, biome, seed, completed, reserved, population, entrances, active, seconds):
+def prepare(surface, rect, biome, seed, completed, reserved, population, entrances, active, seconds, *, lamps=None):
     """Paint the ground, then return props in descending depth for the existing city painter."""
     district = colony_housing.neighborhood(biome, seed, completed, reserved, population)
+    if lamps:
+        lamps.roads(biome, completed, district.paths)
     if not district.homes:
         return []
     native = surface.rect(rect) if hasattr(surface, "rect") else pg.Rect(rect)
@@ -98,7 +100,10 @@ def prepare(surface, rect, biome, seed, completed, reserved, population, entranc
         if art:
             image, foot = art
             x, y = pixel(home.x, home.bottom)
-            props.append((home.bottom, image, image.get_rect(midbottom=(x, y+foot))))
+            placed = image.get_rect(midbottom=(x, y+foot))
+            props.append((home.bottom, image, placed))
+            if lamps:
+                lamps.home(image, placed, foot, home.mirrored)
     stops = tuple((h.lot, p) for h, p in zip(district.homes, district.street_stops))
     for service in colony_traffic.services(biome, completed, entrances, active, stops):
         (x, y), angle = service.pose(seconds)
@@ -107,5 +112,7 @@ def prepare(surface, rect, biome, seed, completed, reserved, population, entranc
         sprite = _vehicle(service.kind, direction, size)
         if sprite is not None:
             props.append((y, sprite, sprite.get_rect(center=pixel(x, y))))
+            if lamps:
+                lamps.vehicle(service.kind, direction, size, pixel(x, y))
     props.sort(key=lambda item: item[0], reverse=True)
     return props

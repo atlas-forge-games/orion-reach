@@ -12,6 +12,7 @@ from zlib import crc32
 import numpy as np
 import pygame as pg
 
+from . import orbital_weather as weather_fx
 from .fleet_art import ship_sprite
 from .ui import ASSETS
 
@@ -45,6 +46,13 @@ def _image(name):
 @lru_cache(maxsize=1)
 def sky():
     return _image("sky.jpg").convert()
+
+
+@lru_cache(maxsize=1)
+def inspect_sky(size):
+    source = sky()
+    crop = pg.Rect((0, 0), size).fit(source.get_rect())
+    return pg.transform.smoothscale(source.subsurface(crop), size)
 
 
 def _rgb(rgb, alpha=None):
@@ -114,7 +122,7 @@ def _sphere(key, d):
     main = _uv(lon, lat, _land(key)[1])
     wet = key in ("earth", "terran", "ocean", "gaia")
     cloud = _uv(lon+.034*np.sin(v*9.63), lat, _mask("cloud")[1]) if wet else None
-    lights = main if key in ("earth", "volcanic") else _uv(lon, lat, _mask("lights")[1])
+    lights = main if key == "earth" else _uv(lon, lat, _mask("lights")[1])
     light = -.852*x-.152*y+.49*z
     day = np.clip(light+.031, 0, 1)**.73
     edge = 1-z
@@ -148,27 +156,91 @@ def _emission(lava):
     return np.column_stack((rgb, np.full(256, 255))).astype('B').view(np.uint32).ravel()
 
 
-def _globe(key, d, angle, weather, inhabited):
+@lru_cache(maxsize=5)
+def _districts(key):
+    """Warm urban clusters follow continents, with their own diffuse glow."""
+    light = _image("lights.png").convert(32)
+    width, height = light.get_size()
+    # Broad patches of settlements with dark country between them. Only
+    # Earth uses the continental light map. Other worlds have their own towns.
+    rng = np.random.default_rng(crc32(key.encode()))
+    density = np.zeros((height, width), dtype="f")
+    for w, strength in ((48, .55), (132, .30), (328, .15)):
+        grid = rng.integers(0, 256, (w//2, w), dtype="B")
+        field = pg.image.frombuffer(np.repeat(grid[..., None], 3, axis=2), (w, w//2), "RGB")
+        broad = pg.transform.smoothscale(field, (width, height))
+        density += pg.surfarray.array3d(broad)[:, :, 0].T*strength
+    if key == "earth":
+        level = pg.surfarray.array3d(light)[:, :, 0].T.astype("f")
+        level *= np.clip((density-46)/89, .04, 1.11)
+    else:
+        level = np.clip((density-131)*4.7, 0, 255)
+        level *= rng.random(level.shape, dtype=np.float32)**4
+    glow = pg.surfarray.make_surface(np.repeat(level.T[..., None].clip(0, 255).astype("B"), 3, axis=2))
+    haze = pg.transform.smoothscale(glow, (width//9, height//9))
+    haze = pg.transform.smoothscale(haze, (width, height))
+    level += pg.surfarray.array3d(haze)[:, :, 0].T*.91
+    if key in weather_fx.WET and key != "earth":
+        world = pg.transform.smoothscale(_image(key+".jpg"), (width, height))
+        rgb = pg.surfarray.array3d(world).astype(np.int16)
+        # Exclude open water. Ocean colonies use the brighter shallow shelves.
+        if key == "ocean":
+            level *= np.clip((rgb[:, :, 1].T.astype("f")-67)/56, 0, 1)
+        else:
+            level *= np.clip((rgb[:, :, 0].T-rgb[:, :, 2].T+39)/54, 0, 1)
+    return _texture(np.clip(level, 0, 255).astype("B")), width
+
+
+@lru_cache(maxsize=10)
+def _sunset(d):
+    y, x = np.mgrid[-1:1:complex(d), -1:1:complex(d)].astype("f")
+    z = np.sqrt(np.maximum(0, 1-x*x-y*y))
+    sun = -.852*x-.152*y+.49*z
+    twilight = np.exp(-((sun-.04)/.142)**2)
+    return _rgb(twilight[..., None]*(41, 15, 6))
+
+
+def _globe(key, d, angle, weather, inhabited, population=None, t=0., phase=0.):
     uv, cloud, lights, shade, glow, night = _sphere(key, d)
     data = _sample(_land(key), uv, angle)
     surface = pg.image.frombuffer(data, (d, d), "RGBA")
-    if cloud is not None:
-        coverage = _sample(_mask("cloud"), cloud, weather)
+    living = population is not None
+    cover = None
+    if living and key in weather_fx.DECKS:
+        cover = weather_fx.deck(key, lights, cloud, _mask("cloud"), weather, t, phase)
+        weather_fx.shade_clouds(surface, cover, key)
+    elif cloud is not None:
+        cover = _sample(_mask("cloud"), cloud, weather)
+    if cover is not None:
         layer = pg.Surface((d, d), pg.SRCALPHA)
-        layer.fill((238, 245, 253))
-        pg.surfarray.pixels_alpha(layer)[:] = coverage.T
+        layer.fill(weather_fx.DECKS[key][0] if living else (238, 245, 253))
+        pg.surfarray.pixels_alpha(layer)[:] = cover.T
         surface.blit(layer, (0, 0))
     surface.blit(shade, (0, 0), special_flags=pg.BLEND_RGB_MULT)
     surface.blit(glow, (0, 0), special_flags=pg.BLEND_RGB_ADD)
-    if inhabited or key == "volcanic":
-        intensity = _sample(_mask("lava" if key == "volcanic" else "lights"), lights, angle)
-        if key != "volcanic":
-            amount = night*intensity
-            if cloud is not None:
-                amount *= 1-.002*coverage
-            intensity = amount.astype('B')
-        emission = _emission(key == "volcanic")[intensity]
+
+    if living and key in weather_fx.WET:
+        surface.blit(_sunset(d), (0, 0), special_flags=pg.BLEND_RGB_ADD)
+
+    def emit(intensity, lava):
+        emission = _emission(lava)[intensity]
         surface.blit(pg.image.frombuffer(emission, (d, d), "RGBA"), (0, 0), special_flags=pg.BLEND_RGB_ADD)
+
+    if key == "volcanic":
+        emit(_sample(_mask("lava"), uv, angle), True)
+    show_cities = population > 0 if living else key != "volcanic"
+    if inhabited and show_cities:
+        if living:
+            intensity = _sample(_districts(key), lights, angle)
+            intensity = weather_fx.settlement_curve(min(16, population))[intensity]
+        else:
+            intensity = _sample(_mask("lights"), lights, angle)
+        amount = night*intensity
+        if cover is not None:
+            amount *= 1-.002*cover
+        emit(amount.astype("B"), False)
+    if living and (key in weather_fx.WET or key in ("giant", "toxic")):
+        weather_fx.lightning(surface, cover, t, phase)
     return surface
 
 
@@ -190,7 +262,7 @@ def _put(canvas, image, center, size, mode=0):
     pg.Surface.blit(canvas, image, image.get_rect(center=center), special_flags=mode)
 
 
-def world_art(canvas, world, seed, center, diameter, t, *, earth=False, projection_size=None):
+def world_art(canvas, world, seed, center, diameter, t, *, earth=False, projection_size=None, living=False, inspect=False):
     key = "earth" if earth else "giant" if world.is_gas_giant else world.biome.lower()
     spin = SURFACES[key][0]
     start = .591 if earth else math.tau*crc32(seed.encode())/2**32
@@ -200,11 +272,12 @@ def world_art(canvas, world, seed, center, diameter, t, *, earth=False, projecti
     # Bound shading work at UHD. Quantization also bounds projection-cache churn on resizing.
     # During a zoom, keep one projection per planet rather than evicting
     # the live scene's cached geometry at each intermediate diameter.
-    d = min(304, (((projection_size or size)+15)//16)*16)
+    d = min(480 if inspect else 304, (((projection_size or size)+15)//16)*16)
     halo = _halo(key, round(d*1.25))
     _put(canvas, halo, px, (round(size*1.25),)*2, pg.BLEND_RGB_ADD)
     draw = _globe if t else _still_globe
-    globe = draw(key, d, angle, angle-.024*t, world.colonized)
+    options = (world.population, t, 0. if earth else start) if living else ()
+    globe = draw(key, d, angle, angle-.024*t, world.colonized, *options)
     if size != d:
         globe = pg.transform.smoothscale(globe, (size, size))
     pg.surfarray.pixels_alpha(globe)[:] = _limb(size)
@@ -368,15 +441,16 @@ def _track(a, b, front):
     return line
 
 
-def orbit(canvas, center, diameter, width, ships, t, *, front):
+def orbit(canvas, center, diameter, width, ships, t, *, front, track_visible=True):
     """Draw the far half before the world, so the globe occludes passing ships."""
     scale = canvas.scale
     radius = diameter*scale/2
     a = round(max(radius+10*scale, min(radius*1.77, width*scale*.49)))
     b = round(radius*.61)
-    track = _track(a, b, front)
     origin = canvas.point(center)
-    pg.Surface.blit(canvas, track, track.get_rect(center=origin))
+    if track_visible:
+        track = _track(a, b, front)
+        pg.Surface.blit(canvas, track, track.get_rect(center=origin))
     for index, ship in enumerate(ships):
         angle = -.41+math.tau*(t/13.8+index/len(ships))
         depth = math.sin(angle)

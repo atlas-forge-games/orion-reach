@@ -120,6 +120,7 @@ class App:
         self.title_art=None
         self.menu_reveal=None
         self.system_zoom=None
+        self.orbit_inspection=None
         self.presented_page=None
         self.clock=pg.time.Clock()
         self.running=True
@@ -141,6 +142,7 @@ class App:
         self.pressed=None
         self.time=0.0
         self.colony_traffic_start=0.0
+        self.weather_cue=None
         self.splash_started=0.0
         self.dialog=None
         self.contact_owner=None
@@ -286,6 +288,7 @@ class App:
             self.route_ship_id=None
             self.map_order_ids=()
             self.fleet_popup=False
+        self.orbit_inspection=None
         self.cancel_system_zoom()
         self.system_zoom=system_zoom.begin(self,screen)
         self.presented_page=None
@@ -2580,6 +2583,16 @@ class App:
                 getattr(self,'_rendered_window_size',None) != self.window.get_size()):
             self.render()
             self.present()
+        if self.orbit_inspection is not None:
+            if event.type in (pg.WINDOWFOCUSLOST, pg.WINDOWSIZECHANGED, pg.QUIT, pg.KEYDOWN,
+                              pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.orbit_inspection=None
+                self.pressed=None
+                if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP) or (
+                        event.type==pg.KEYDOWN and event.key==pg.K_ESCAPE):
+                    return
+            elif event.type in (pg.MOUSEMOTION, pg.MOUSEWHEEL):
+                return
         if self.display_view.handle_event(event,self):
             return
         if handle_empire_input(self,event):
@@ -2619,6 +2632,16 @@ class App:
         from .surface_construction import handle_input as handle_surface_construction
         if handle_surface_construction(self,event):
             return
+        if (event.type==pg.MOUSEBUTTONDOWN and event.button==3 and self.screen=="system"
+                and not self.dialog and self.settings["living_environments"]
+                and self.settings["animated_background"] and self.solar_layout
+                and self.game.system_visible(self.game.selected_system)):
+            pos=self.logical_pos(event.pos)
+            target=next((b for b in reversed(self.buttons) if b.enabled and b.rect.collidepoint(pos)),None)
+            if target and target.key.startswith("world_"):
+                self.pressed=None
+                self.orbit_inspection=(int(target.key[6:]),self.time)
+                return
         if event.type==pg.MOUSEBUTTONUP and event.button==3:
             self.mouse=self.logical_pos(event.pos)
             self.pressed=None
@@ -3473,6 +3496,7 @@ class App:
         return width,max(312,199+27*len(wrapped_lines(self.dialog["body"],width-70,16)))
 
     def render(self):
+        self.weather_cue=None
         if self.system_zoom:
             if not self.system_zoom.active(self):
                 self.cancel_system_zoom()
@@ -3614,6 +3638,10 @@ class App:
         if getattr(self,'_rendered_window_size',None)!=self.window.get_size():
             self.render()
         self.display_view.present(self, self.system_zoom.draw if self.system_zoom else None)
+        if not self.capture:
+            audible = self.screen=="planet" and not self.dialog and self.settings["sound"]
+            rain, thunder = self.weather_cue if audible and self.weather_cue else (0., None)
+            self.audio.update_weather(rain, thunder)
         # A redirect can change screen before the previous canvas is replaced.
         # Start a zoom only from a page that was actually rendered and shown.
         self.presented_page=None if self.system_zoom else self._rendered_page

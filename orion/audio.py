@@ -16,6 +16,8 @@ class Audio:
         self.ready = False
         self.click = None
         self.effects = {}
+        self.last_thunder = None
+        self.weather_failed = False
         self.started = False
         self.paused = False
         self.music_error = False
@@ -107,6 +109,32 @@ class Audio:
                 channel.play(self.effects[name])
         except (pg.error, OSError):
             pass
+
+    def update_weather(self, rain=0., thunder=None):
+        """One low rain loop and a delayed rumble, never the music channel."""
+        if not self.ready or self.weather_failed or not pg.mixer.get_init():
+            return
+        try:
+            if rain <= .015:
+                for key in ("valley-rain", "distant-thunder"):
+                    effect = self.effects.get(key)
+                    if effect and effect.get_num_channels():
+                        effect.stop()
+                return
+            if "valley-rain" not in self.effects:
+                for key in ("distant-thunder", "valley-rain"):
+                    self.effects[key] = pg.mixer.Sound(str(MUSIC_PATH.with_name(key+".ogg")))
+            loop = self.effects["valley-rain"]
+            loop.set_volume(.43*rain)
+            if not loop.get_num_channels():
+                loop.play(loops=-1, fade_ms=320)
+            if thunder is not None and thunder != self.last_thunder:
+                self.last_thunder = thunder
+                rumble = self.effects["distant-thunder"]
+                rumble.set_volume(.76)
+                rumble.play()
+        except (OSError, pg.error):
+            self.weather_failed = True  # Optional assets must never prevent play.
 
     def close(self):
         if not self.ready:
