@@ -122,9 +122,8 @@ class WindowLayout:
 @lru_cache(maxsize=64)
 def reference_layout(source, available, screen, *, compact=True):
     """Extra room goes into content. Keep outer gutters and dock margins stable."""
-    if screen == 'ground':
-        # The battlefield and HUD use the full view. Keep the same input mapping
-        # while changing the relative heights of the panorama and reports.
+    if screen in ('ground', 'contact'):
+        # Both views place their art and controls directly in the available area.
         return WindowLayout.for_view(source, available)
     if screen == 'combat':
         from .combat_layout import battle_layout
@@ -148,7 +147,6 @@ SINGLE_COLUMN = ((900, ()),)
 COMPACT_ROWS = {
     'statistics': (HEADER, (180, (900,)), (260, ()), (318, (498, 938)),
                    (789, (1040,)), (814, ()), FOOTER),
-    'contact': (HEADER, (810, (708,)), FOOTER),
     'production': ((142, ()), (801, (478, 924)), FOOTER),
     'setup': ((294, ()), (824, (416,)), (900, (960,))),
     'race_select': ((285, ()), (800, (878,)), (900, (960,))),

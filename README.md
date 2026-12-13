@@ -75,7 +75,14 @@ galaxy map. **End turn** keeps the usual checks for orders and pending decisions
 - **Fleets** shows the location, condition, orders and upkeep of each ship.
   Select a row to inspect that ship, visit its system or plot a course.
 - **Diplomacy** shows civilizations you have met. Select a contact to review
-  its priorities, treaties and proposals.
+  its priorities, treaties and proposals. Choose **Open channel** to meet
+  the envoy. Select a proposal to review the benefits and conditions before
+  sending it. **More…** opens negotiations. **Contacts** returns to the list.
+  In hot-seat games, the other player decides on their own turn.
+
+  On first contact, press **Enter** or **Esc** to continue immediately.
+  **Greeting** replays the introduction without changing the campaign.
+  Under **Settings → Graphics**, switch off **Animated effects** for still scenes.
 
 At large interface scales the controls wrap or stack to keep text legible.
 Use the scroll wheel to reach the rest of a long screen.

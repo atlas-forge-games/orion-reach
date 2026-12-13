@@ -1,5 +1,5 @@
 """Review offers and their actual decision reasons in the diplomacy console."""
-from . import negotiations as rules, diplomacy, coalitions
+from . import negotiations as rules, diplomacy, coalitions, envoy
 from .diplomacy import Proposal
 from .model import RuleError
 from .pagination import page_rows
@@ -12,10 +12,14 @@ def open_panel(app, owner=None, *, reasons=False, action=None):
         app.dialog['reason_action'] = action
 
 
-def perform(app, owner, callback):
+def perform(app, owner, callback, proposal, decision=None):
     try:
-        callback()
+        message = callback()
         app.save_game(autosave=True)
+        if envoy.live(app) and app.transmission.owner == owner:
+            app.transmission.negotiated(proposal, message, decision)
+            app.focus = 'audience_contacts'
+            return
     except RuleError as exc:
         app.toast(exc, True)
     app.show_diplomatic_affairs('negotiations', owner)
@@ -31,14 +35,16 @@ def request_response(app, owner, accept):
                    ' Refusing a territorial demand costs 3 relations, but creates no breach or automatic war.')
     app.confirm('Accept proposal?' if accept else 'Refuse proposal?', detail,
                 'Accept agreement' if accept else 'Refuse',
-                lambda: perform(app, owner, lambda: rules.respond(app.game, owner, accept, created_turn=p.created_turn)))
+                lambda: perform(app, owner, lambda: rules.respond(
+                    app.game, owner, accept, created_turn=p.created_turn), p, accept))
 
 
 def request_offer(app, owner, kind, **terms):
     p = Proposal('player', owner, kind, app.game.turn, app.game.turn+rules.PROPOSAL_TURNS, **terms)
     app.confirm('Propose peace?' if kind == 'peace' else 'Request territorial promise?',
                 rules.describe(app.game, p)+(' A refusal costs 3 relations; it does not start a war.' if kind == 'territory' else ''),
-                'Send proposal', lambda: perform(app, owner, lambda: rules.offer(app.game, 'player', owner, kind, **terms)))
+                'Send proposal', lambda: perform(app, owner, lambda: rules.offer(
+                    app.game, 'player', owner, kind, **terms), p))
 
 
 def draw(app, owner):

@@ -6,7 +6,7 @@ from functools import lru_cache
 
 import pygame as pg
 
-from . import galaxy_chrome as chart
+from . import envoy, galaxy_chrome as chart
 from .galaxy_hud import draw_galaxy_commands, draw_galaxy_header, draw_resource_popup
 from .galaxy_layout import GalaxyLayout
 from .ui import CYAN, GOLD, INK, MUTED, font, shorten, text
@@ -74,6 +74,9 @@ def fit(app, screen, available):
     if screen not in PAGES or not g or g.result or g.is_observer or getattr(app, "combat_simulator", False):
         return None
     width, height = available
+    if screen == "diplomacy" and envoy.live(app):
+        hud = GalaxyLayout.fit(available, collapsed=True)
+        return Page(hud, hud.chart, None, hud.size)
     native = screen in ("fleets", "diplomacy")
     if screen == "research":
         from .research import BRANCHES
@@ -182,15 +185,16 @@ def bars(app):
         hover = draw_galaxy_header(app)
         blocked = blocked_reason(app)
         draw_galaxy_commands(app, blocked=blocked)
-        app.button(
-            "galaxy_map",
-            "Galaxy map",
-            (13, hud.chart.y + 2, 166, 35),
-            lambda: return_to_galaxy(app),
-            "chart_back",
-            shortcut="G",
-            enabled=not blocked,
-        )
+        if not envoy.live(app):
+            app.button(
+                "galaxy_map",
+                "Galaxy map",
+                (13, hud.chart.y + 2, 166, 35),
+                lambda: return_to_galaxy(app),
+                "chart_back",
+                shortcut="G",
+                enabled=not blocked,
+            )
         draw_resource_popup(app, hover)
 
 

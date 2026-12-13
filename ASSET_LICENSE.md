@@ -14,6 +14,7 @@ provenance. Procedural rendering and interface effects are part of the code.
 
 The new stellar and planetary layers are documented in the
 [solar system artwork record](assets/system/README.md).
+The [diplomatic scene record](assets/envoys/README.md) covers the 13 envoy films.
 
 Suggested credit: **Artwork generated with OpenAI tools for Orion Reach.**
 

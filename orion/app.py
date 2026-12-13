@@ -39,7 +39,7 @@ from . import specialists as specialist_rules
 from .statistics import METRICS as STATISTIC_METRICS
 from .contact_view import draw_contact
 from .council_view import draw_council
-from . import first_contact
+from . import envoy, first_contact
 from .personalities import personality
 from .research_view import draw_research, draw_technology_info
 from .research import BRANCHES, TECHNOLOGIES, branch_tiers
@@ -152,6 +152,7 @@ class App:
         self.contact_owner=None
         self.contact_return="galaxy"
         self.contact_replay=False
+        self.transmission=None
         self.notice=""
         self.notice_until=0.0
         self.notice_error=False
@@ -296,6 +297,11 @@ class App:
         self.cancel_system_zoom()
         self.system_zoom=system_zoom.begin(self,screen)
         self.presented_page=None
+        if screen=="contact":
+            envoy.connect(self,self.contact_owner,"archive" if self.contact_replay else "greeting")
+        elif screen not in ("pause","settings","info") and not (
+                self.screen in ("pause","info") and screen=="diplomacy" and envoy.live(self)):
+            envoy.disconnect(self)
         self.screen=screen
         self.resource_hover=self.resource_popup=None
         self.last_production_click=None
@@ -338,7 +344,7 @@ class App:
         if screen=="rival":
             self.focus="rival_back" if self.game.opponent else "add_rival"
         if screen=="diplomacy":
-            self.focus="diplomacy_back"
+            self.focus="audience_contacts" if envoy.live(self) else "diplomacy_back"
         if screen=="statistics":
             self.focus="statistics_back"
         if screen=="specialists":
@@ -1494,6 +1500,9 @@ class App:
         draw_council(self)
 
     def close_diplomacy(self):
+        if envoy.live(self):
+            envoy.back(self)
+            return
         self.game.selected_system,self.game.selected_planet=self.diplomacy_return_selection
         self.go(self.diplomacy_return)
 
@@ -1501,7 +1510,11 @@ class App:
         target=self.selected_rival_id()
         def perform():
             try:
-                self.game.diplomacy_action(action,target)
+                message=self.game.diplomacy_action(action,target)
+                if envoy.live(self) and self.transmission.owner==target:
+                    self.transmission.respond(action,message)
+                    self.focus="audience_contacts"
+                    self.buttons=[]
                 self.save_game(autosave=True)
             except RuleError as exc:
                 self.toast(exc,True)
@@ -3374,7 +3387,7 @@ class App:
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
-        if self.pause_return in ("combat","ground"):
+        if self.pause_return in ("combat","ground","contact"):
             with campaign_ui.native_bars(self):
                 self.draw_pause_panel()
         else:
@@ -3632,7 +3645,11 @@ class App:
         self._rendered_window_size=(width,height)
         page=self.pause_return if self.screen=="pause" else self.screen
         scale=interface_scale((width,height),self.settings.get('ui_scale',100))
-        if page=="ground":
+        if page=="diplomacy" and envoy.live(self):
+            scale=min(scale,width/850,height/680)
+        elif page=="contact":
+            scale=min(scale,width/800,height/530)
+        elif page=="ground":
             # Keep the complete landing dock accessible even in a tall, zoomed window.
             scale=min(scale,width/800,height/510)
         available=(round(width/scale),round(height/scale))
@@ -3653,7 +3670,7 @@ class App:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
             logical=layout_now.size
-        elif page in ('combat','ground'):
+        elif page in ('combat','ground','contact'):
             # Pausing redraws the same camera behind the native-size pause panel.
             layout=reference_layout(SIZE,available,page)
         elif page=='menu':
@@ -3686,8 +3703,9 @@ class App:
         self.production_info_regions=[]
         self.canvas.text_regions=[]
         if self.campaign_page:
-            campaign_ui.background(self)
-        elif page not in ("combat","ground") and self.screen not in ("splash", "menu") and not self.solar_layout:
+            if page!="diplomacy" or not envoy.live(self):
+                campaign_ui.background(self)
+        elif page not in ("combat","ground","contact") and self.screen not in ("splash", "menu") and not self.solar_layout:
             full=self.screen not in (*GAME_SCREENS,"pause")
             self.backdrop.draw(self.canvas,self.time,self.settings["animated_background"],full)
             if self.screen not in ("menu",*GAME_SCREENS,"pause"):

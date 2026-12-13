@@ -2,7 +2,7 @@
 
 import pygame as pg
 
-from . import alignment, diplomacy as rules, first_contact, diplomatic_preferences
+from . import alignment, diplomacy as rules, envoy, first_contact, diplomatic_preferences
 from .race_art import draw_race_portrait
 from .races import RACES
 from .personalities import personality
@@ -94,6 +94,9 @@ def draw_treaty(app, owner, state, action, x, y):
 
 
 def draw_diplomacy(app):
+    if envoy.live(app):
+        from .contact_view import draw_audience
+        return draw_audience(app)
     if app.campaign_page and app.campaign_page.side:
         return draw_contacts(app)
     surface, game = app.canvas, app.game
@@ -119,7 +122,9 @@ def draw_diplomacy(app):
     else:
         state, race = game.diplomacy_between("player", owner), RACES[selected.race_id]
         draw_contact_profile(surface, race, selected.name)
-        app.button("diplomacy_greeting", "Replay first-contact greeting", (87, 647, 292, 31), app.replay_greeting, "ghost")
+        app.button("diplomacy_greeting", "Greeting", (87, 649, 115, 36), app.replay_greeting, "ghost")
+        app.button("diplomacy_audience", "Open channel", (213, 649, 166, 36),
+                   lambda: envoy.connect(app, owner), "chart_action", icon="diplomacy")
         reason = game.diplomacy_error("declare_war", owner)
         app.button("diplomacy_declare_war", "At war" if state.at_war else "Declare war", (87, 699, 292, 39),
                    lambda: app.diplomatic_action("declare_war"), enabled=reason is None)
@@ -318,7 +323,7 @@ def draw_contacts(app):
         ui.label(s, f"Turn {event.turn}   {event.message}", x, top + 684, 14, MUTED, width=w)
     # Portrait and priorities stay in place as the selection changes.
     x, w = side.x + 23, side.w - 46
-    height = min(344, side.w - 1)
+    height = min(308, side.w - 1, side.h - 454) if owner else min(344, side.w - 1)
     region = s.rect((side.x + 1, top, side.w - 1, height))
     source = _scaled_portrait(race.id, (region.w, region.w))
     if source:
@@ -333,6 +338,8 @@ def draw_contacts(app):
     paragraph(s, diplomatic_preferences.PROFILES[race.id].summary, (x, y + 171), w, 16, MUTED, 21)
     if owner:
         y = side.bottom - 156
+        ui.button(app, "diplomacy_audience", "Open channel", (x, y - 53, w, 44),
+                  lambda: envoy.connect(app, owner), "diplomacy")
         ui.button(app, "diplomacy_greeting", "Greeting", (x, y, w // 2 - 5, 36), app.replay_greeting)
         ui.button(
             app,
