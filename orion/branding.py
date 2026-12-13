@@ -1,9 +1,10 @@
 """The game's compass wordmark and the Atlas Forge Games studio artwork."""
 
 from functools import lru_cache
+
 import pygame as pg
 
-from . import GAME_TITLE
+from . import GAME_TITLE, __version__
 from .art import SIZE
 from .display import Canvas
 from .title_screen import artwork
@@ -147,8 +148,17 @@ class StudioBrand:
         self.splash.set_alpha(round(255*opacity) if animated else 255)
         surface.blit(self.splash, (0, 0))
 
-    def draw_menu_credit(self, surface):
-        logo = self.fitted_logo((32, 32))
+    def draw_menu_credit(self, surface, area):
+        """Keep the studio credit and installed version together in the footer."""
+        from .galaxy_chrome import MIST, RULE
+
+        size = min(37, area.h-8)
+        pixels = round(size*surface.scale)
+        logo = self.fitted_logo((pixels, pixels))
+        x, y = area.left, area.centery
         if logo is not None:
-            surface.blit(logo, (32, 849))
-        text(surface, STUDIO_NAME, (77 if logo is not None else 32, 860), 12, INK, "title", 1)
+            pg.Surface.blit(surface, logo, logo.get_rect(center=surface.point((x+size//2, y))))
+            x += size+12
+        name = text(surface, STUDIO_NAME, (x, y-font(17, "title").get_height()//2), 17, INK, "title", 1)
+        surface.fill(RULE, (name.right+21, y-11, 1, 22))
+        text(surface, "v"+__version__, (name.right+41, y-font(15, "mono").get_height()//2), 15, MIST, "mono")

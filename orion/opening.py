@@ -1,14 +1,13 @@
 """Stream the opening, studio credit and sunrise into the interactive title screen."""
 
-from itertools import chain
 import logging
-from pathlib import Path
 import time
+from itertools import chain
+from pathlib import Path
 
 import pygame as pg
 
 from .title_screen import MenuReveal, preload_menu
-
 
 MOVIE = Path(__file__).resolve().parents[1] / "assets" / "video" / "intro.mp4"
 # Seconds on the bundled film's timeline. Atlas begins on a seekable keyframe.
@@ -164,25 +163,42 @@ def _play_stream(app, source, stream, sound):
 
 
 def play(app):
-    """Leave the standalone studio screen available if the movie cannot play."""
+    """Return whether the movie played or the player skipped it."""
     try:
         import av
     except (ImportError, OSError):
         logging.getLogger(__name__).warning(
             "Opening film skipped. To install PyAV, run python -m pip install -r requirements.txt"
         )
-        return
+        return False
 
     cursor = pg.mouse.set_visible(False)
     try:
         with av.open(str(MOVIE)) as source:
             if not source.streams.video:
-                return
+                return False
             stream = source.streams.video[0]
             volume = app.settings["music_volume"] if app.audio.ready and app.settings["music"] else 0
             sound = _soundtrack(av, MOVIE, volume)
             _play_stream(app, source, stream, sound)
+            return True
     except (av.error.FFmpegError, OSError, ValueError, pg.error) as error:
         logging.getLogger(__name__).warning("Opening film skipped: %s", error)
+        return False
     finally:
         pg.mouse.set_visible(cursor)
+
+
+def replay(app):
+    """Reuse the opening and its skip controls without leaving the current campaign."""
+    volume = app.settings["music_volume"]
+    app.audio.apply_music(False, volume)
+    try:
+        if not play(app):
+            app.toast("Intro unavailable. Check the game video and PyAV installation.", error=True)
+    finally:
+        # The regular cue resumes the track during the movie. Early skips and
+        # playback failures may return before the cue was reached.
+        if app.running:
+            app.audio.apply_music(app.settings["music"], volume)
+            app.clock.tick()

@@ -3012,12 +3012,9 @@ class App:
         if style.startswith("chart_"):
             from .galaxy_chrome import draw_button
             draw_button(b if b.style==style else replace(b,style=style), self.canvas, active, active and self.pressed==key)
-        elif style in ("title_primary", "title_menu"):
-            # The title screen uses artwork-backed controls. Keep app.button()
-            # responsible for hit regions and actions, and change only drawing.
+        elif style in ("title_primary", "title_menu", "title_link"):
             from .title_screen import draw_title_button
-            draw_title_button(replace(b, style=style), self.canvas,
-                              active, active and self.pressed==key)
+            draw_title_button(b, self.canvas, active, active and self.pressed==key)
         else:
             replace(b,style=style).draw(self.canvas,active,active and self.pressed==key)
         return b
@@ -3612,6 +3609,9 @@ class App:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
             logical=layout_now.size
+        elif page=='menu':
+            # Fit the whole title and footer, even at the largest UI scale.
+            logical=available
         elif page=='system' and self.game.system_explored(self.game.selected_system):
             from .system_layout import SystemLayout
             system=self.game.known_system(self.game.selected_system)

@@ -28,8 +28,15 @@ straight to the menu. F11 toggles fullscreen without skipping. Use
 `python main.py --skip-intro` to bypass both stages. If video playback is
 unavailable, the game shows the standalone studio credit and opens the menu.
 
-From the main menu, choose **New Game**, pick a civilization, set the galaxy
-size and number of rivals, then choose **Begin expedition**.
+Choose **New Game**, pick a civilization, set the galaxy size and number of
+rivals, then choose **Begin expedition**. When you return to the menu during
+a campaign, **Continue** shows the empire, turn and year. After restarting
+the game, use **Load Game** to open a save.
+
+The gold button marks the main action. Move the pointer or use the arrow keys
+or Tab to select another option, then press Enter to open it. **Replay intro**
+plays the opening again and returns to this menu without leaving the campaign.
+The footer also shows the installed version and **About the game**.
 
 ## Galaxy map
 

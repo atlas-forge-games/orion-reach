@@ -1,9 +1,9 @@
 """Opening film, studio credit and title menu on SDL's in-memory display."""
 
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -99,7 +99,7 @@ class OpeningTests(unittest.TestCase):
             self.assertTrue(pg.mixer.music.get_busy())
             self.assertFalse(pg.mixer.get_busy())
             self.assertEqual(last_frame, [pg.image.tobytes(app.window, "RGB")])
-            self.assertEqual([b.key for b in app.buttons], ["new", "load", "settings", "quit", "about"])
+            self.assertEqual([b.key for b in app.buttons], ["new", "load", "settings", "quit", "replay", "about"])
             target = app.window_pos(app.buttons[0].rect.center)
             app.process_events([pg.event.Event(k, pos=target, button=1)
                                 for k in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP)])
@@ -227,6 +227,58 @@ class OpeningTests(unittest.TestCase):
         present.assert_not_called()
         self.assertFalse(app.running)
         self.assertFalse(pg.mixer.get_busy())
+
+    def test_replay_skips_to_studio_and_returns_to_the_same_campaign_and_music(self):
+        from orion.model import new_game
+
+        app = self.app(skip_intro=True)
+        app.game = game = new_game(seed=12)
+        app.go("system")
+        app.go("menu")
+        app.render()
+        before = game.to_dict()
+        target = next(b for b in app.buttons if b.key == "replay")
+        position = app.window_pos(target.rect.center)
+        frames = []
+
+        def shown(window, frame):
+            frames.append(frame.time)
+            self.assertEqual(app.audio.paused, frame.time < opening.MUSIC_CUE)
+            pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
+
+        with patch.object(opening, "_present", shown), patch.object(opening, "time") as clock, \
+                patch.object(pg.mixer.music, "play", wraps=pg.mixer.music.play) as music:
+            clock.perf_counter.return_value = 0
+            app.process_events([pg.event.Event(k, pos=position, button=1)
+                                for k in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP)])
+            music.assert_not_called()
+        app.render()
+        self.assertEqual(frames, [0, opening.STUDIO_CUE])
+        self.assertIs(app.game, game)
+        self.assertEqual(game.to_dict(), before)
+        self.assertEqual((app.screen, app.campaign_view), ("menu", "system"))
+        self.assertIsNone(app.pressed)
+        self.assertIsNone(app.menu_reveal)
+        self.assertTrue(pg.mouse.get_visible())
+        self.assertTrue(pg.mixer.music.get_busy())
+        self.assertFalse(pg.mixer.get_busy())
+        self.assertEqual(app.buttons[0].key, "resume")
+
+    def test_unavailable_replay_keeps_the_menu_and_honors_music_settings(self):
+        app = self.app(skip_intro=True)
+        with patch.object(opening, "MOVIE", self.root / "missing.mp4"):
+            for enabled in (True, False):
+                app.settings["music"] = enabled
+                app.audio.apply_music(enabled, 30)
+                app.focus = "replay"
+                app.keyboard_mode = True
+                app.render()
+                app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+                self.assertEqual(app.screen, "menu")
+                self.assertTrue(app.notice_error)
+                self.assertIn("Intro unavailable", app.notice)
+                self.assertTrue(pg.mouse.get_visible())
+                self.assertEqual(pg.mixer.music.get_busy(), enabled)
 
     def test_native_letterboxing_with_odd_width_and_resizing(self):
         app = self.app()
