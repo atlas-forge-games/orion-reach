@@ -46,7 +46,7 @@ def rects(size):
 
 
 def draw(app):
-    if not available(app):
+    if not available(app) or (app.screen == "ground" and app.ground_reports):
         return
     layout = getattr(app.canvas, 'layout', None)
     if app.on_galaxy_chart() or app.solar_layout:

@@ -51,6 +51,7 @@ from . import combat_geometry as geometry
 from .victory import CONDITIONS, colonies
 from .victory_view import draw_objectives, draw_result
 from .ground_view import draw_ground
+from . import ground_replay
 from .news_view import NEWS_PER_PAGE, draw_news
 from . import news as news_rules
 from . import defenses, monsters, sensors, black_holes, black_hole_view
@@ -352,6 +353,7 @@ class App:
             election=self.game.council.election
             self.focus="council_abstain" if election and election.status=="voting" else "council_accept" if self.game.council.pending else "galaxy_map"
         if screen=="ground":
+            ground_replay.enter(self)
             self.focus="ground_continue" if self.ground_reports else "ground_launch"
         if screen=="combat":
             self.sync_combat_selection()
@@ -1067,6 +1069,7 @@ class App:
         self.ground_mode="capture"
         self.ground_target=None
         self.ground_reports=[]
+        self.ground_replay=None
         self.ground_return="galaxy"
         self.ground_page=0
 
@@ -1092,6 +1095,7 @@ class App:
     def close_ground(self):
         if self.ground_reports:
             self.ground_reports.pop(0)
+            self.ground_replay=None
         self.ground_target=None
         self.ground_page=0
         self.go("ground" if self.ground_reports else self.ground_return)
@@ -2796,6 +2800,14 @@ class App:
                 event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and self.pressed is not None)
             return (pointer_only and self.screen == "galaxy" and not self.dialog and not self.fleet_popup
                     and not self.map_order_ids and self.route_ship_id is None)
+        if self.screen=="ground" and self.ground_replay and not self.dialog:
+            playback=self.ground_replay
+            if playback.log_open and event.key==pg.K_ESCAPE:
+                playback.log_open=False
+                return
+            if not playback.finished and event.key in (pg.K_SPACE,pg.K_ESCAPE):
+                playback.skip()
+                return
         if event.key==pg.K_F11 and not self.dialog:
             self.toggle_setting("fullscreen")
             return
@@ -3362,7 +3374,7 @@ class App:
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
-        if self.pause_return=="combat":
+        if self.pause_return in ("combat","ground"):
             with campaign_ui.native_bars(self):
                 self.draw_pause_panel()
         else:
@@ -3618,11 +3630,14 @@ class App:
         pointer=self.window_pos(self.mouse) if self.mouse!=(-1,-1) else None
         self.canvas,self.display_view=self.page_canvas,self.page_view
         self._rendered_window_size=(width,height)
+        page=self.pause_return if self.screen=="pause" else self.screen
         scale=interface_scale((width,height),self.settings.get('ui_scale',100))
+        if page=="ground":
+            # Keep the complete landing dock accessible even in a tall, zoomed window.
+            scale=min(scale,width/800,height/510)
         available=(round(width/scale),round(height/scale))
         logical=SIZE
         layout=None
-        page=self.pause_return if self.screen=="pause" else self.screen
         self.solar_layout=None
         self.campaign_page=campaign_ui.fit(self,page,available)
         if self.campaign_page:
@@ -3638,7 +3653,7 @@ class App:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
             logical=layout_now.size
-        elif page=='combat':
+        elif page in ('combat','ground'):
             # Pausing redraws the same camera behind the native-size pause panel.
             layout=reference_layout(SIZE,available,page)
         elif page=='menu':
@@ -3672,7 +3687,7 @@ class App:
         self.canvas.text_regions=[]
         if self.campaign_page:
             campaign_ui.background(self)
-        elif page != "combat" and self.screen not in ("splash", "menu") and not self.solar_layout:
+        elif page not in ("combat","ground") and self.screen not in ("splash", "menu") and not self.solar_layout:
             full=self.screen not in (*GAME_SCREENS,"pause")
             self.backdrop.draw(self.canvas,self.time,self.settings["animated_background"],full)
             if self.screen not in ("menu",*GAME_SCREENS,"pause"):

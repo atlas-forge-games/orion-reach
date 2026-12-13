@@ -1,185 +1,551 @@
-"""Ground invasion planning and casualty reports; battles resolve in the model."""
+"""Landing orders and read-only replays of planetary and habitat battles."""
 
-import math
+from dataclasses import dataclass
+from math import ceil
+
 import pygame as pg
 
-from .colony_scene import landscape
-from .ground_combat import GroundForces, forces, resolve
+from . import (
+    boarding,
+    branding,
+    campaign_navigation,
+    campaign_ui,
+    ground_replay,
+    ground_scene,
+    motherships,
+    raiding,
+)
+from . import galaxy_chrome as chart
 from . import production as production_balance
-from .ui import CYAN, GOLD, INK, LINE, MUTED, RED, panel, paragraph, shorten, text
-from .victory import troop_transports, transport_losses
-from . import raiding
+from .campaign_ui import label
+from .combat_light import pixel_region
+from .ground_combat import forces, resolve
+from .model import RuleError
+from .race_art import draw_race_portrait
+from .ui import CYAN, GOLD, INK, font
+from .victory import InvasionReport, transport_losses, troop_transports
 
 
-def force_card(surface, x, title, empire, initial, survivors, detail, color):
-    panel(surface, (x, 222, 600, 166))
-    text(surface, title, (x+20, 237), 11, color, "mono", 2)
-    text(surface, shorten(empire, 370, 13), (x+579, 237), 13, MUTED, right=True)
-    text(surface, str(initial if survivors is None else survivors), (x+20, 264), 48, INK)
-    caption = "troops ready" if survivors is None else f"survivors / {initial} deployed"
-    text(surface, caption, (x+130, 289), 18, MUTED)
-    text(surface, detail, (x+21, 332), 13, color)
-    if survivors is not None:
-        text(surface, f"{initial-survivors} casualties", (x+577, 334), 12, MUTED, right=True)
-    pg.draw.rect(surface, LINE, (x+21, 366, 558, 5))
-    pg.draw.rect(surface, color, (x+21, 366, round(558*(1 if survivors is None else survivors/max(1, initial))), 5))
+@dataclass(frozen=True)
+class Theatre:
+    report: InvasionReport
+    name: str
+    biome: str
+    population: int
+    blocked: str | None = None
+
+    @property
+    def raid(self):
+        return self.report.cause in ("raid", "mothership_raid")
+
+    @property
+    def mobile(self):
+        return self.report.cause in ("boarding", "mothership_raid")
+
+    @property
+    def tomb(self):
+        return self.report.cause == "tomb"
+
+    @property
+    def title(self):
+        if self.tomb:
+            return f"Awakening on {self.name}"
+        if self.raid:
+            return f"Raid on {self.name}"
+        return ("Boarding of " if self.mobile else "Invasion of ") + self.name
+
+    @property
+    def warning(self):
+        if self.mobile:
+            return "Boarding starts a war and sets relations to −100."
+        return "Treaties will end and relations will fall to −100."
+
+    def rules(self):
+        rules = (
+            "Both sides act at the same time. Every four troops inflict one casualty per round, rounded up. "
+            "Fortifications raise defensive firepower. Lost troops cost transports, rounded up to full loads. "
+            "Full surviving squads re-embark. Figures represent groups. The counters show exact troop numbers. "
+        )
+        if self.mobile:
+            rules += "Habitat decks give defenders +25% firepower. "
+        if self.raid and self.mobile:
+            rules += (
+                "A raid leaves the habitat with its owner. Stores take ten turns to replenish. "
+                "Varkesh may take up to a quarter of the population, leaving at least one."
+            )
+        elif self.raid:
+            rules += (
+                "Remaining troops and captives return home. Inhabited colonies keep their owner. "
+                "Empty colonies are abandoned. The homeworld holds up to 100 slave units, each with a 5% mortality risk per turn."
+            )
+        else:
+            rules += (
+                "Remaining troops garrison the captured "
+                + ("mothership." if self.mobile else "colony.")
+                + " The population and facilities survive."
+                + ("" if self.mobile else " Capture destroys any Ascension Gate.")
+            )
+        return rules
 
 
-def units(surface, x, count, color, facing):
-    # Abstract platoon markers keep the battle view appropriate for every species.
-    markers = min(24, count)
-    for i in range(markers):
-        px, py = x+(i%12)*31, 461+(i//12)*33
-        pg.draw.rect(surface, (17, 31, 39), (px-9, py-9, 23, 24), border_radius=4)
-        pg.draw.circle(surface, color, (px+2, py-4), 4)
-        pg.draw.line(surface, color, (px+2, py+2), (px+2, py+10), 3)
-        pg.draw.line(surface, color, (px+2, py+4), (px+2+facing*9, py+1), 2)
-    return max(1, math.ceil(count/24))
+def theatre(app):
+    """Only a plan calculates a forecast. A report remains valid if a habitat is gone."""
+    game = app.game
+    if app.ground_reports:
+        report = app.ground_reports[0]
+        try:
+            planet = game.planet_at(report.system_id, report.planet_id)
+        except RuleError:
+            if report.cause not in ("boarding", "mothership_raid"):
+                raise
+            return Theatre(report, report.target_name, "Mobile habitat", 0)
+        return Theatre(report, report.target_name or planet.name, planet.biome, planet.population)
+
+    sid, pid = app.ground_target
+    planet = game.planet_at(sid, pid)
+    count = len(troop_transports(game, sid))
+    attack = count * production_balance.TROOP_STRENGTH
+    credits = resources = captives = 0
+    if planet.habitat:
+        ship = motherships.ship_for(game, planet)
+        defence = boarding.defending_forces(game, ship)
+        blocked = boarding.error(game, ship.id, app.ground_mode)
+        cause = "mothership_raid" if app.ground_mode == "raid" else "boarding"
+        if cause == "mothership_raid":
+            credits, resources, captives = boarding.loot(game, ship)
+    else:
+        defence = forces(planet, game.bonuses_for(planet.owner))
+        blocked = game.invasion_error(sid, pid)
+        cause = "raid" if raiding.is_varkesh(game) else "invasion"
+        if cause == "raid":
+            captives, credits = raiding.expected_loot(game, planet)
+    outcome = resolve(attack, defence)
+    forecast = InvasionReport(
+        "player",
+        sid,
+        pid,
+        attack,
+        defence.strength,
+        count,
+        outcome.captured,
+        planet.owner,
+        defence.militia,
+        defence.garrison,
+        defence.defence_bonus,
+        outcome.attackers,
+        outcome.defenders,
+        outcome.rounds,
+        cause,
+        slaves_taken=captives,
+        credits_stolen=credits,
+        resources_stolen=resources,
+    )
+    return Theatre(forecast, planet.name, planet.biome, planet.population, blocked)
+
+
+def faction(app, owner):
+    game = app.game
+    if owner != "player" and owner not in game.opponents:
+        return ground_scene.Side("The Remnant", "remnant", (97, 235, 172))
+    race = game.race_id if owner == "player" else game.opponents[owner].race_id
+    color = app.empire_color(owner)
+    # Stronger saturation than small map markers keeps a silhouette clear in dust.
+    tint = {(44, 164, 255): (61, 194, 255), (250, 168, 111): (255, 122, 75)}.get(color, color)
+    return ground_scene.Side(game.empire_name_for(owner), race, tint)
+
+
+def phase_label(site, playback):
+    if playback is None:
+        return "RAID PLAN" if site.raid else "BOARDING PLAN" if site.mobile else "LANDING PLAN"
+    if playback.finished:
+        return "BATTLE REPORT"
+    if playback.paused:
+        return "PAUSED"
+    if playback.elapsed < ground_replay.DEPLOY:
+        return "AWAKENING" if site.tomb else "DOCKING" if site.mobile else "LANDING"
+    if playback.elapsed >= ground_replay.ceasefire(site.report):
+        return "AFTERMATH"
+    index = int((playback.elapsed - ground_replay.DEPLOY) / ground_replay.interval(site.report))
+    return f"ROUND {index + 1:02} / {len(site.report.rounds):02}"
+
+
+def header(app, site, playback, armies, field, counts):
+    s, r = app.canvas, site.report
+    w = field.w
+    compact = w < 1100
+    margin = 18 if compact else 30
+    top = 62 if field.top < 150 else 74
+    chart.gradient(s, (0, 0, w, top))
+    x = branding.draw_battle_brand(s, pg.Rect(0, 0, w // 3, top))
+    title_size = 22 if compact else 28
+    label(s, site.title, x, top // 2 - 13, title_size, INK, "title", width=round(w * 0.49) - x)
+    right = w - (176 if compact else 219)
+    info = app.game.systems[r.system_id].name + "   /   " + site.biome
+    if site.mobile:
+        info = app.game.systems[r.system_id].name + "   /   Mobile habitat"
+    if not compact:
+        info += f"   /   {site.population} B civilians"
+    label(
+        s,
+        info,
+        right - 21,
+        top // 2,
+        14 if compact else 16,
+        chart.MIST,
+        width=right - w // 2 - 25,
+        right=True,
+    )
+    s.fill(chart.RULE, (right, 16, 1, top - 32))
+    chart.centered(
+        s, phase_label(site, playback), (right + w) // 2, top // 2, 16 if compact else 18, GOLD, "mono"
+    )
+    chart.gradient(s, (0, top, w, field.top - top), chart.PANEL)
+    campaign_ui.rule(s, 0, top, w)
+    mid = (field.top + top) // 2
+    chart.centered(s, "VS", w // 2, mid, 17, chart.MIST, "mono")
+    height = field.top - top
+    size = height - 22 if not compact else min(54, height - 22)
+    initial = ground_replay.survivors(r, 0)
+    detail = [
+        f"{r.transports} transports  ×  {production_balance.TROOP_STRENGTH} troops"
+        if not site.tomb
+        else "Awakened Remnant",
+        f"{r.garrison} garrison  +  {r.militia} militia   ·   +{r.defence_bonus}% defence",
+    ]
+    if compact:
+        detail[1] = f"{r.garrison} + {r.militia} militia  ·  +{r.defence_bonus}%"
+    if playback and playback.finished:
+        detail = [f"{n - now} lost of {n} deployed" for n, now in zip(initial, counts)]
+    for i, side in enumerate(armies):
+        rect = pg.Rect(w - margin - size if i else margin, mid - size // 2, size, size)
+        draw_race_portrait(s, side.race, rect)
+        pg.draw.rect(s, side.color, rect, 1)
+        outer = rect.left - 14 if i else rect.right + 14
+        inner = w // 2 + (38 if i else -38)
+        width = abs(inner - outer)
+        total = counts[i]
+        value = f"{total:,}"
+        value_size = 24 if compact else 32
+        amount = font(value_size, "sans_bold").size(value)[0]
+        label(s, value, inner, mid - 6, value_size, side.color, "sans_bold", right=not i)
+        if width > 398 and amount < 120:
+            label(
+                s, "troops", inner + (amount + 9 if i else -amount - 9), mid - 2, 15, chart.MIST, right=not i
+            )
+            amount += 62
+        label(
+            s,
+            side.name,
+            outer,
+            mid - 17,
+            17 if compact else 21,
+            INK,
+            "sans_bold",
+            width=width - amount - 12,
+            right=i,
+        )
+        label(
+            s,
+            detail[i],
+            outer,
+            mid + 4,
+            14 if compact else 15,
+            chart.MIST,
+            width=width - amount - 10,
+            right=i,
+        )
+        y = mid + height // 4 + 3
+        start = min(inner, outer)
+        s.fill((35, 53, 70), (start, y, width, 6))
+        left = round(width * total / max(1, initial[i]))
+        s.fill(side.color, (outer - left if i else outer, y, left, 6))
+        segments = min(48, initial[i], width // 10)
+        for k in range(1, segments):
+            s.fill((8, 18, 32), (start + round(width * k / segments), y, 2, 6))
+    campaign_ui.rule(s, 0, field.y - 1, w, chart.RULE)
+
+
+def outcome(site, plan):
+    r = site.report
+    if site.raid:
+        heading = "Raid succeeded" if r.captured else "Raid repelled"
+    elif site.mobile:
+        heading = "Mothership captured" if r.captured else "Boarding repelled"
+    else:
+        heading = (
+            "Colony captured" if r.captured else ("Awakening repelled" if site.tomb else "Invasion repelled")
+        )
+    if plan:
+        heading = (
+            ("Raid success predicted" if site.raid else "Capture predicted")
+            if r.captured
+            else "Defeat predicted"
+        )
+    lost, remaining = transport_losses(r.transports, r.attacker_survivors)
+    if site.tomb:
+        remaining = r.attacker_survivors
+    cost = "Unopposed" if not r.rounds else "1 round" if len(r.rounds) == 1 else f"{len(r.rounds)} rounds"
+    if not site.tomb:
+        cost += f"   ·   Transports lost   {lost} / {r.transports}"
+    if plan and site.blocked:
+        return "Unavailable", site.blocked, "Landing orders", site.warning
+    if site.raid:
+        stores = f"   ·   {r.resources_stolen} RES" if site.mobile else ""
+        loot = f"{r.credits_stolen} CR{stores}   ·   {r.slaves_taken} captives"
+        if plan:
+            return heading, cost, "Available on victory", loot
+        if not r.captured:
+            return heading, cost, "Defenders held", "No stores or captives taken."
+        effect = "Colony abandoned" if r.colony_razed else "Ownership unchanged"
+        return heading, cost, effect, loot
+    if plan:
+        return (
+            heading,
+            cost,
+            "Expected survivors",
+            f"{r.attacker_survivors} invaders   ·   {r.defender_survivors} defenders",
+        )
+    if r.captured:
+        return (
+            heading,
+            cost,
+            f"New garrison   ·   {remaining}",
+            f"Surviving invaders   {r.attacker_survivors}   ·   Re-embarked   {r.attacker_survivors - remaining}"
+            if not site.tomb
+            else "The Remnant controls the colony.",
+        )
+    return (
+        heading,
+        cost,
+        f"Defenders remaining   ·   {r.defender_survivors}",
+        "Militia recover one troop per turn.",
+    )
+
+
+def commentary(site, t):
+    r = site.report
+    if t < ground_replay.DEPLOY:
+        title = (
+            "Vaults opening"
+            if site.tomb
+            else "Boarding party arriving"
+            if site.mobile
+            else "Transports descending"
+        )
+        if t > 1.49:
+            title = "Forces deploying"
+        return (
+            title,
+            f"{r.attack} troops advancing",
+            "Defensive line",
+            f"{r.garrison} garrison   ·   {r.militia} militia",
+        )
+    n = ground_replay.completed_rounds(r, t)
+    if t >= ground_replay.ceasefire(r):
+        return outcome(site, False)
+    if not n:
+        return (
+            "First contact",
+            "Both sides engage simultaneously.",
+            "Defensive line",
+            f"+{r.defence_bonus}% defensive firepower",
+        )
+    row = r.rounds[n - 1]
+    return (
+        f"Round {n} losses",
+        f"{row.attacker_losses} invaders   ·   {row.defender_losses} defenders",
+        "Total casualties",
+        f"{r.attack - row.attackers} invaders   ·   {r.garrison + r.militia - row.defenders} defenders",
+    )
+
+
+def log_table(app, field, report):
+    s = app.canvas
+    rows_per_page = max(1, min(7, (field.h - 100) // 26))
+    pages = max(1, ceil(len(report.rounds) / rows_per_page))
+    app.ground_page = min(app.ground_page, pages - 1)
+    first = app.ground_page * rows_per_page
+    area = pg.Rect(
+        0, 0, min(804, field.w - 64), min(field.h - 12, 94 + 26 * min(len(report.rounds), rows_per_page))
+    )
+    area.center = field.center
+    chart.gradient(s, area, chart.BAR)
+    pg.draw.rect(s, chart.RULE, area, 1)
+    label(s, "Casualty log", area.x + 24, area.y + 25, 19, GOLD, "sans_bold")
+    if pages > 1:
+        label(
+            s,
+            f"{app.ground_page + 1} / {pages}",
+            area.right - 146,
+            area.y + 25,
+            15,
+            chart.MIST,
+            "mono",
+            right=True,
+        )
+        for key, direction, caption, x in (("ground_previous", -1, "←", 126), ("ground_next", 1, "→", 68)):
+            app.button(
+                key,
+                caption,
+                (area.right - x, area.y + 9, 48, 32),
+                lambda d=direction: setattr(app, "ground_page", app.ground_page + d),
+                "chart_tool",
+                enabled=0 <= app.ground_page + direction < pages,
+            )
+    if not report.rounds:
+        label(s, "No defenders remained. The advance was unopposed.", area.x + 24, area.y + 70, 16)
+        return
+    columns = (0.117, 0.327, 0.509, 0.767, 0.956)
+    cells = ("Round", "Invaders lost", "Remaining", "Defenders lost", "Remaining")
+    for x, caption in zip(columns, cells):
+        label(s, caption, area.x + round(x * area.w), area.y + 59, 15, chart.MIST, "sans_bold", right=True)
+    campaign_ui.rule(s, area.x + 22, area.y + 74, area.w - 44)
+    for j, row in enumerate(report.rounds[first : first + rows_per_page]):
+        for x, value in zip(
+            columns, (first + j + 1, row.attacker_losses, row.attackers, row.defender_losses, row.defenders)
+        ):
+            label(
+                s, str(value), area.x + round(x * area.w), area.y + 90 + 26 * j, 16, INK, "mono", right=True
+            )
+
+
+def controls(app, site, playback, area):
+    s = app.canvas
+    w = area.w
+    margin = 24 if w < 1100 else 64
+    chart.gradient(s, area, chart.BAR)
+    campaign_ui.rule(s, 0, area.top, w)
+    if not playback:
+        right = campaign_navigation.rects((w, area.bottom))[0].left - 12
+        room = right - margin
+        back = 80 if room < 500 else 168
+        launch = min(266, room - back - 72)
+        rules_width = min(124, room - launch - back - 16)
+        app.button(
+            "ground_cancel",
+            "Back" if back < 100 else "←  Back",
+            (margin, area.top + 12, back, 54),
+            app.close_ground,
+            "chart_action",
+        )
+        app.button(
+            "ground_rules",
+            "Rules",
+            (margin + back + 8, area.top + 12, rules_width, 54),
+            lambda: app.show_resource_detail("Rules of engagement", site.rules(), "ground_rules"),
+            "chart_tool",
+        )
+        action = "Launch raid" if site.raid else "Board mothership" if site.mobile else "Launch invasion"
+        if launch < 214:
+            action = "Raid" if site.raid else "Board" if site.mobile else "Invade"
+        app.button(
+            "ground_launch",
+            action,
+            (margin + back + rules_width + 16, area.top + 12, launch, 54),
+            app.launch_ground_assault,
+            "chart_primary",
+            enabled=not site.blocked,
+        )
+        return
+
+    def toggle_log():
+        playback.log_open = not playback.log_open
+        app.ground_page = 0
+
+    y = area.centery - 25
+    if playback.finished:
+        app.button(
+            "ground_log",
+            "Close log" if playback.log_open else "Casualty log",
+            (margin, y, 180, 50),
+            toggle_log,
+            "chart_active" if playback.log_open else "chart_action",
+        )
+        if ground_replay.animations_enabled(app):
+            app.button(
+                "ground_replay",
+                "Replay",
+                (margin + 192, y, 156, 50),
+                lambda: playback.restart(app.time),
+                "chart_action",
+            )
+    else:
+        app.button(
+            "ground_pause",
+            "Resume" if playback.paused else "Pause",
+            (margin, y, 140, 50),
+            lambda: playback.toggle_pause(app.time),
+            "chart_action",
+        )
+        app.button("ground_skip", "Skip to result", (margin + 152, y, 180, 50), playback.skip, "chart_action")
+        if w > 1010:
+            label(s, "Space  /  Esc", margin + 350, area.centery, 14, chart.MIST, "mono")
+    app.button(
+        "ground_continue",
+        "Next report" if len(app.ground_reports) > 1 else "Continue",
+        (w - margin - 245, y, 245, 50),
+        app.close_ground,
+        "chart_primary",
+    )
+
+
+def readout(app, site, playback, armies, area):
+    s, r = app.canvas, site.report
+    chart.gradient(s, area, chart.PANEL)
+    campaign_ui.rule(s, 0, area.y, area.w)
+    w = area.w
+    wide = w >= 1100
+    inset = 30 if wide else 20
+    if playback:
+        bar = ground_replay.duration(r)
+        s.fill(CYAN, (0, area.y, round(w * playback.elapsed / bar), 3))
+    plan = playback is None
+    final = plan or playback.elapsed >= ground_replay.ceasefire(r)
+    title, subtitle, right, detail = outcome(site, plan) if final else commentary(site, playback.elapsed)
+    tint = armies[0 if r.captured else 1].color if final else INK
+    if plan and site.blocked:
+        tint = GOLD
+    height = area.h - (28 if plan else 0)
+    mid = area.y + height // 2
+    s.fill(chart.RULE, (w // 2, area.y + 16, 1, height - 32))
+    for x, a, b, c in ((inset, title, subtitle, tint), (w // 2 + inset, right, detail, INK)):
+        width = w // 2 - 2 * inset
+        label(s, a, x, mid - 13, 22 if wide else 18, c, "sans_bold", width=width)
+        label(s, b, x, mid + 16, 16 if wide else 14, chart.MIST, width=width)
+    if plan:
+        warning = site.warning
+        if wide and not site.mobile and not site.raid:
+            warning += "  Capture destroys any Ascension Gate."
+        label(s, warning, inset, area.bottom - 18, 14, GOLD, width=w - 2 * inset)
 
 
 def draw_ground(app):
-    game, surface = app.game, app.canvas
-    report = app.ground_reports[0] if app.ground_reports else None
-    tomb = bool(report and report.cause == "tomb")
-    raid = report.cause in ("raid", "mothership_raid") if report else raiding.is_varkesh(game)
-    sid, pid = (report.system_id, report.planet_id) if report else app.ground_target
-    from . import boarding, motherships
-    from .model import RuleError
-    system = game.systems[sid]
-    try:
-        planet = game.planet_at(sid, pid)
-    except RuleError:
-        if not report or report.cause not in ("boarding", "mothership_raid"):
-            raise
-        from types import SimpleNamespace
-        planet = SimpleNamespace(name=report.target_name, biome="Mobile habitat", population=0, habitat=True)
-    mobile = planet.habitat
-    if mobile and not report:
-        raid = app.ground_mode == "raid"
-    ship = motherships.ship_for(game, planet) if mobile else None
-    if report:
-        attack = report.attack
-        defence = GroundForces(report.militia, report.garrison, report.defence_bonus)
-        attacker, defender = report.attacker, report.defender
-        attack_left, defence_left = report.attacker_survivors, report.defender_survivors
-        captured, rounds, count = report.captured, report.rounds, report.transports
-    else:
-        count = len(troop_transports(game, sid))
-        attack = count*production_balance.TROOP_STRENGTH
-        defence = boarding.defending_forces(game, ship) if mobile else forces(planet, game.bonuses_for(planet.owner))
-        outcome = resolve(attack, defence)
-        attacker, defender = "player", planet.owner
-        attack_left, defence_left = None, None
-        captured, rounds = outcome.captured, outcome.rounds
-    lost, ground_troops = transport_losses(count, report.attacker_survivors if report else outcome.attackers)
-    if tomb:
-        ground_troops = report.attacker_survivors
-    attack_color = app.empire_color("player") if attacker == "player" else RED
-    defence_color = app.empire_color("player") if defender == "player" else RED
-    success_color = attack_color if captured else defence_color
-    app.chrome("GROUND OPERATIONS")
-    title = f"Awakening on {planet.name}" if tomb else f"Raid on {planet.name}" if raid else f"Invasion of {planet.name}"
-    if mobile and not raid:
-        title = f"Boarding of {planet.name}"
-    text(surface, shorten(title, 1050, 38, "title"), (64, 130), 38, INK, "title")
-    text(surface, f"{system.name.upper()}  /  {planet.biome.upper()}  /  {planet.population} B CIVILIANS", (66, 185), 12, MUTED, "mono")
-    text(surface, "BATTLE REPORT" if report else "RAID PLAN" if raid else "BOARDING PLAN" if mobile else "LANDING PLAN", (1376, 146), 12, GOLD, "mono", right=True)
-    force_card(surface, 64, "AWAKENED REMNANT" if tomb else "RAIDING FORCE" if raid else "BOARDING PARTY" if mobile else "INVADING FORCE",
-               game.empire_name_for(attacker) if attacker else "The Remnant", attack, attack_left,
-               f"{attack} troops emerged from buried vaults" if tomb else f"{count} transports × {production_balance.TROOP_STRENGTH} troops", attack_color)
-    force_card(surface, 776, "HABITAT DEFENCE" if mobile else "PLANETARY DEFENCE", game.empire_name_for(defender), defence.troops, defence_left,
-               f"{defence.garrison} garrison + {defence.militia} militia · +{defence.defence_bonus}% firepower", defence_color)
-    text(surface, "VS", (693, 287), 23, GOLD)
-
-    if mobile:
-        panel(surface, (64, 410, 1312, 156), (9, 22, 33))
-        from .mothership_art import draw
-        draw(surface, (720, 488), 1.8)
-    else:
-        surface.blit(landscape(planet.biome, f"ground:{game.seed}:{sid}:{pid}", (1312, 156), True), (64, 410))
-    shade = pg.Surface((1312, 156), pg.SRCALPHA)
-    shade.fill((5, 14, 24, 150))
-    surface.blit(shade, (64, 410))
-    text(surface, "DOCKING PORTS" if mobile else "OPENED VAULTS" if tomb else "LANDING ZONE", (84, 424), 10, attack_color, "mono", 2)
-    text(surface, "HABITAT DECKS" if mobile else "COLONY PERIMETER", (1000, 424), 10, defence_color, "mono", 2)
-    a_scale = units(surface, 118, attack if attack_left is None else attack_left, attack_color, 1)
-    d_scale = units(surface, 922, defence.troops if defence_left is None else defence_left, defence_color, -1)
-    for y in range(430, 544, 18):
-        pg.draw.line(surface, GOLD, (720, y), (720, y+8))
-    if defence.defence_bonus:
-        for y in (451, 489):
-            pg.draw.rect(surface, (89, 106, 114), (848, y, 28, 26), border_radius=3)
-            pg.draw.line(surface, defence_color, (842, y+12), (859, y+12), 3)
-    text(surface, "Simultaneous combat rounds · no tactical orders", (84, 539), 11, MUTED)
-    if max(a_scale, d_scale) > 1:
-        text(surface, "Markers show groups; exact troop counts above.", (1356, 539), 11, MUTED, right=True)
-
-    panel(surface, (64, 588, 823, 212))
-    text(surface, "CASUALTY LOG" if report else "RULES OF ENGAGEMENT", (85, 606), 11, GOLD, "mono", 2)
-    if report:
-        pages = max(1, math.ceil(len(rounds)/6))
-        app.ground_page = min(app.ground_page, pages-1)
-        for i, row in enumerate(rounds[app.ground_page*6:app.ground_page*6+6]):
-            number = app.ground_page*6+i+1
-            text(surface, f"Round {number:02}    Invaders −{row.attacker_losses}  /  {row.attackers} left"
-                 f"       Defenders −{row.defender_losses}  /  {row.defenders} left", (85, 636+i*22), 12, INK, "mono")
-        if not rounds:
-            text(surface, "No defending troops remained. The landing was unopposed.", (85, 646), 14, INK)
-        if pages > 1:
-            app.button("ground_previous", "←", (706, 600, 62, 28),
-                       lambda: setattr(app, "ground_page", app.ground_page-1), enabled=app.ground_page > 0)
-            app.button("ground_next", "→", (779, 600, 62, 28),
-                       lambda: setattr(app, "ground_page", app.ground_page+1), enabled=app.ground_page < pages-1)
-    else:
-        paragraph(surface, "Troops exchange fire simultaneously. Every four troops inflict one casualty per round, rounded up. Fortifications increase defending firepower.",
-                  (85, 637), 766, 15, INK, 25)
-        rules = ("Transport losses follow troop casualties, rounded up to full loads. Full squads re-embark; other survivors and captives return home. Empty colonies are abandoned; inhabited colonies keep their owner." if raid else
-                 "Transport losses follow troop casualties, rounded up to full loads. Full squads re-embark; remaining troops hold the colony. Civilians and buildings survive.")
-        if mobile:
-            rules = ("Habitat decks give defenders +25% firepower. Transport losses follow troop casualties. "
-                     +("Raids leave ownership intact. Stores have a ten-turn raid cooldown; Varkesh take up to a quarter of the population, leaving at least one." if raid else
-                       "Surviving full squads re-embark. Remaining troops garrison the captured home; population and facilities survive."))
-        paragraph(surface, rules,
-                  (85, 715), 766, 14, MUTED, 23)
-
-    panel(surface, (907, 588, 469, 212))
-    title = ("Colony captured" if captured else "Invasion repelled") if report else ("Capture predicted" if captured else "Defeat predicted")
-    if raid:
-        title = ("Raid succeeded" if captured else "Raid repelled") if report else ("Raid success predicted" if captured else "Defeat predicted")
-    if mobile and not raid and report:
-        title = "Mothership captured" if captured else "Boarding repelled"
-    text(surface, title, (929, 611), 28, success_color)
-    if mobile and raid:
-        credits, resources, slaves = (report.credits_stolen, report.resources_stolen, report.slaves_taken) if report else boarding.loot(game, ship)
-        detail = (f"{credits} CR, {resources} RES and {slaves} slave units "+("taken." if report else "available on victory.")
-                  +" The habitat keeps its owner. Loot is limited by actual stocks; another raid must wait ten turns.")
-        if report and not captured:
-            detail = "Boarding was repelled. No stores or captives were taken."
-    elif raid and report:
-        detail = (f"{report.slaves_taken} slave units and {report.credits_stolen} CR taken. {ground_troops} troops returned home; {count-lost} transports remain. "
-                  +( "The empty colony was abandoned." if report.colony_razed else "The colony keeps its owner.")) if captured else "No captives or credits taken. Surviving defenders retain the colony."
-    elif raid:
-        slaves, credits = raiding.expected_loot(game, planet)
-        detail = f"On victory: up to {slaves} slave units and {credits} CR, limited by the victim's treasury. {ground_troops} troops return home; full squads re-embark."
-    elif report:
-        detail = (f"{ground_troops} invaders remain as the new garrison. Militia will remuster gradually."
-                  if captured else f"{defence_left} defenders remain. Garrison losses need barracks; militia recover one troop per turn.")
-    else:
-        detail = (f"Expected survivors: {outcome.attackers} invaders, {outcome.defenders} defenders. "
-                  "Preview uses the actual battle rules.")
-    paragraph(surface, detail, (929, 659), 424, 15, INK, 25)
-    footer = f"{len(rounds)} rounds · assault from beneath the surface" if tomb else f"{len(rounds)} rounds · transports: {lost} lost / {count-lost} survive"
-    text(surface, footer, (929, 766), 12, MUTED)
-    if report:
-        app.button("ground_continue", "Next report →" if len(app.ground_reports) > 1 else "Continue →",
-                   (64, 828, 280, 50), app.close_ground, "primary")
-        paragraph(surface, "The battle is resolved. Continue to return to the campaign.", (364, 834), 440, 13, MUTED, 21)
-    else:
-        app.button("ground_cancel", "←  Back to mothership" if mobile else "←  Back to colony", (64, 828, 249, 50), app.close_ground)
-        app.button("ground_launch", "Launch raid" if raid else "Board mothership" if mobile else "Launch invasion", (329, 828, 280, 50), app.launch_ground_assault, "primary",
-                   enabled=(boarding.error(game, ship.id, app.ground_mode) if mobile else game.invasion_error(sid, pid)) is None)
-        warning = ("Raids end treaties and set relations to −100.\nHomeworld slave limit: 100; 5% mortality per unit each turn." if raid else
-                   "Invasion ends treaties and sets relations to −100.\nCapture destroys any Ascension Gate.")
-        if mobile:
-            warning = "Boarding starts war and sets relations to −100.\nCapture preserves the home; raids leave it with its current owner."
-        text(surface, shorten(warning.replace('\n', ' '), 1310, 12), (66, 798), 12, MUTED)
+    site = theatre(app)
+    r = site.report
+    armies = faction(app, r.attacker), faction(app, r.defender)
+    if app.ground_reports and (not app.ground_replay or app.ground_replay.report is not r):
+        ground_replay.enter(app)
+    playback = app.ground_replay if app.ground_reports else None
+    if playback:
+        playback.tick(app)
+    t = (
+        playback.elapsed + playback.idle
+        if playback
+        else (app.time if ground_replay.animations_enabled(app) else 0.0)
+    )
+    completed = ground_replay.completed_rounds(r, t) if playback else 0
+    counts = ground_replay.survivors(r, completed)
+    with campaign_ui.native_bars(app):
+        s = app.canvas
+        w, h = s.get_size()
+        top = 172 if h >= 790 else 140
+        footer = 92
+        stats = 134 if h >= 790 else 104
+        field = pg.Rect(0, top, w, h - top - footer - stats)
+        header(app, site, playback, armies, field, counts)
+        seed = f"ground:{app.game.seed}:{r.system_id}:{r.planet_id}"
+        ground_scene.draw(pixel_region(s, field), r, armies, site.biome, seed, t, plan=not playback)
+        if playback and playback.log_open:
+            log_table(app, field, r)
+        readout(app, site, playback, armies, pg.Rect(0, field.bottom, w, stats))
+        controls(app, site, playback, pg.Rect(0, h - footer, w, footer))

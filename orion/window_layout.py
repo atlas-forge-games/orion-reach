@@ -122,6 +122,10 @@ class WindowLayout:
 @lru_cache(maxsize=64)
 def reference_layout(source, available, screen, *, compact=True):
     """Extra room goes into content. Keep outer gutters and dock margins stable."""
+    if screen == 'ground':
+        # The battlefield and HUD use the full view. Keep the same input mapping
+        # while changing the relative heights of the panorama and reports.
+        return WindowLayout.for_view(source, available)
     if screen == 'combat':
         from .combat_layout import battle_layout
         return battle_layout(source, available)
@@ -157,7 +161,6 @@ COMPACT_ROWS = {
                  (820, (256, 488, 720, 952, 1184)), FOOTER),
     'specialists': (HEADER, (280, ()), (823, (422,)), FOOTER),
     'exploration': (HEADER, (282, ()), (385, (500, 946)), (820, (940,)), FOOTER),
-    'ground': (HEADER, (214, ()), (400, (712,)), (580, ()), (806, (896,)), FOOTER),
     'shipyard': (HEADER, (300, ()), (800, (661,)), FOOTER),
     'fleet': (HEADER, (282, ()), (818, (954,)), FOOTER),
     'hyperlane': (HEADER, (285, ()), (686, (797,)), (806, ()), FOOTER),

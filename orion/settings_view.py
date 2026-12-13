@@ -64,7 +64,7 @@ def draw_graphics(app):
     note = ("Weather and city lights. Hold the right mouse button on a planet for a close-up."
             if app.settings["animated_background"] else "Paused while Animated effects is off.")
     toggle(app, "living_environments", "Living environments", note, 644, 74)
-    toggle(app, "cinematic_combat", "Cinematic combat", "Animated backdrops, engine trails, shield ripples and debris in tactical battles.", 725, 74)
+    toggle(app, "cinematic_combat", "Cinematic combat", "Engine trails, shield effects and debris in space. Play animated ground battles.", 725, 74)
 
 
 def draw_sound(app):
