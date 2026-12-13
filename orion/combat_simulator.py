@@ -69,15 +69,8 @@ class CombatSimulator(App):
         plaque = pg.Rect(32, 24, 318, 72)
         console_frame(self.canvas, plaque)
         draw_game_brand(self.canvas, plaque, "COMBAT SIMULATOR")
-        if self.screen == "combat":
-            self.button("sim_setup_back", "Edit fleets", (738, 36, 147, 43), self.edit_setup)
-            self.button("sim_speed", f"Speed {self.sim_speed}×", (897, 36, 138, 43), self.cycle_speed)
-            self.button("sim_pause", "Resume · P" if self.sim_paused else "Pause · P",
-                        (1047, 36, 160, 43), self.pause,
-                        "primary" if self.sim_paused else "normal", enabled=self.game.combat.status == "active")
-        else:
-            self.button("sim_save", "Save scenario · F5", (738, 36, 202, 43), self.save_game)
-            self.button("sim_load", "Load scenario", (952, 36, 171, 43), self.open_scenarios)
+        self.button("sim_save", "Save scenario · F5", (738, 36, 202, 43), self.save_game)
+        self.button("sim_load", "Load scenario", (952, 36, 171, 43), self.open_scenarios)
         self.button("sim_help", "Help · F1", (1230, 36, 178, 43), self.open_info)
         pg.draw.line(self.canvas, LINE, (32, 107), (1408, 107))
 
@@ -337,50 +330,12 @@ class CombatSimulator(App):
     def quit_request(self):
         self.quit_now()
 
-    def inspect_ship(self, ship_id):
-        if self.dialog or self.screen != "combat" or not self.game.combat.ship(ship_id):
-            return
-        self.dialog = {"combat_ship_info": ship_id, "inspection_tab": "weapons", "inspection_page": 0,
-                       "return_focus": self.focus}
-        self.focus, self.pressed = "dialog_close", None
-        self.buttons = []
-        self.combat_last_update = self.time
-
-    def inspect_tab(self, tab):
-        self.dialog.update(inspection_tab=tab, inspection_page=0)
-
-    def inspect_page(self, delta):
-        self.dialog["inspection_page"] = max(0, self.dialog["inspection_page"]+delta)
-
-    def draw_dialog(self):
-        if "combat_ship_info" in self.dialog:
-            from .combat_inspector import draw
-            self.backdrop.dim(self.canvas)
-            self.buttons = []
-            draw(self)
-        else:
-            super().draw_dialog()
-
     def cancel_dialog(self):
         super().cancel_dialog()
         self.combat_last_update = self.time
         self.combat_ai_due = self.time+.4/self.sim_speed
 
     def handle_event(self, event):
-        if event.type == pg.MOUSEBUTTONDOWN and event.button == 3 and self.screen == "combat" and not self.dialog:
-            from .combat_camera import BOARD, view
-            point = self.logical_pos(event.pos)
-            if BOARD.collidepoint(point):
-                for ship in reversed(self.game.combat.ships):
-                    if ship.hull <= 0:
-                        continue
-                    effect = self.combat_animation
-                    position = (effect.moving_position() if effect and effect.kind == "move" and effect.ship_id == ship.id
-                                else ship.position)
-                    if view(self).ship_rect(ship, position).clip(BOARD).collidepoint(point):
-                        self.inspect_ship(ship.id)
-                        break
-            return
         if event.type == pg.KEYDOWN and not self.dialog and not self.field:
             if event.key == pg.K_F5:
                 self.save_game()

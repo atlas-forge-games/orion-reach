@@ -53,6 +53,18 @@ def draw_atlas_brand(surface, r, caption):
     text(surface, shorten(caption, width, 14), (x, r.centery+2), 14, (206, 221, 236), "sans")
 
 
+def draw_battle_brand(surface, rect):
+    """Leave the upper line of the tactical header free for the system name."""
+    size = rect.h-14
+    if rect.w >= 240:
+        _draw_compass(surface, pg.Rect(11, rect.centery-size//2, size, size))
+        x = size+20
+    else:
+        x = 10
+    text(surface, GAME_TITLE.upper(), (x, rect.centery+6), 14, GOLD, "title")
+    return x
+
+
 def draw_game_brand(surface, rect, section=None):
     """Fit the title-screen compass, game name and optional section into a header."""
     rect = pg.Rect(rect)

@@ -133,6 +133,19 @@ def handle_input(app, event):
     if app.screen != 'combat' or app.dialog or app.game is None or app.game.combat is None:
         app.combat_drag = None
         return False
+    if event.type == pg.MOUSEBUTTONDOWN and event.button == 3:
+        point = app.logical_pos(event.pos)
+        if BOARD.collidepoint(point):
+            camera, effect = view(app), app.combat_animation
+            for ship in reversed(app.game.combat.ships):
+                if ship.hull <= 0:
+                    continue
+                moving = effect and effect.kind == "move" and effect.ship_id == ship.id
+                position = effect.moving_position() if moving else ship.position
+                if camera.ship_rect(ship, position).collidepoint(point):
+                    app.inspect_ship(ship.id)
+                    break
+        return True
     if event.type == pg.WINDOWFOCUSLOST:
         app.combat_drag = None
     if event.type == pg.MOUSEBUTTONDOWN and event.button == 2:

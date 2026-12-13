@@ -12,7 +12,7 @@ GAME_SCREENS = (
 
 
 def available(app):
-    return bool(app.game and app.screen in GAME_SCREENS and app.screen != 'galaxy'
+    return bool(app.game and app.screen in GAME_SCREENS and app.screen not in ('galaxy', 'combat')
                 and not getattr(app, 'combat_simulator', False))
 
 

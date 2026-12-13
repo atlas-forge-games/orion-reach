@@ -57,13 +57,14 @@ def draw_sidebar(app):
 
 
 def draw_graphics(app):
-    toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320, 88)
-    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 418, 88)
-    toggle(app, "system_zoom", "System zoom", "Zoom between the galaxy map and surveyed systems. Turn off to switch instantly.", 516, 88)
-    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 614, 88)
+    toggle(app, "fullscreen", "Fullscreen", "Use the entire display. F11 also toggles this setting.", 320, 74)
+    toggle(app, "animated_background", "Animated effects", "Galaxy drift, solar activity, planet rotation, orbital ships and colony traffic.", 401, 74)
+    toggle(app, "system_zoom", "System zoom", "Zoom between the galaxy map and surveyed systems. Turn off to switch instantly.", 482, 74)
+    toggle(app, "galaxy_background", "Galaxy background", "Nebulae and distant stardust behind the galaxy map.", 563, 74)
     note = ("Weather and city lights. Hold the right mouse button on a planet for a close-up."
             if app.settings["animated_background"] else "Paused while Animated effects is off.")
-    toggle(app, "living_environments", "Living environments", note, 712, 88)
+    toggle(app, "living_environments", "Living environments", note, 644, 74)
+    toggle(app, "cinematic_combat", "Cinematic combat", "Animated backdrops, engine trails, shield ripples and debris in tactical battles.", 725, 74)
 
 
 def draw_sound(app):

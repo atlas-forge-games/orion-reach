@@ -48,7 +48,7 @@ class CampaignNavigationTests(unittest.TestCase):
     def key(self, key, **kwargs):
         self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=key, mod=0, **kwargs))
 
-    def test_all_campaign_views_have_one_unobstructed_pair(self):
+    def test_strategic_campaign_views_have_one_unobstructed_pair(self):
         visited = set()
         for name in screen_states(self.app):
             for window, scale in (((1440, 900), 100), ((1280, 800), 175)):
@@ -83,7 +83,7 @@ class CampaignNavigationTests(unittest.TestCase):
                         self.assertTrue(self.app.canvas.get_rect().contains(button.rect))
                         collisions = [b.key for b in controls if b is not button and b.rect.colliderect(button.rect)]
                         self.assertFalse(collisions, (button.key, collisions))
-        self.assertEqual(visited, set(GAME_SCREENS)-{'galaxy'})
+        self.assertEqual(visited, set(GAME_SCREENS)-{'galaxy', 'combat'})
 
     def test_galaxy_retains_its_existing_end_turn_control(self):
         self.app.screen = 'galaxy'
@@ -156,6 +156,9 @@ class CampaignNavigationTests(unittest.TestCase):
                 self.assertIsNotNone(reason)
                 before, screen = app.game.to_dict(), app.screen
                 for key in ('galaxy_map', 'end_turn'):
+                    if screen == 'combat':
+                        self.assertNotIn(key, {button.key for button in app.buttons})
+                        continue
                     self.assertFalse(self.button(key).enabled)
                     app.activate(self.button(key))
                 self.key(pg.K_g)

@@ -119,6 +119,23 @@ for the previous visuals. Switching off **Animated effects** pauses the feature
 while keeping its saved preference. **Settings → Sound → Sound effects**
 also controls rain and distant thunder. Stored surveys receive no live weather.
 
+## Tactical combat
+
+Campaign and simulator battles share a tactical display. Select a ship and hover
+over a highlighted cell to preview its path and landing position. Click an
+enemy to target it. The two readouts show hull and shields. Hover over the
+hit chance for individual weapon groups. Right-click either side’s ships or
+use the details icon to inspect the design, status and incoming ordnance.
+
+- Zoom with the wheel or **+** and **−**. Press **0** to reset the camera.
+- Pan with the middle mouse button or **Shift** and the arrow keys.
+- Use **N** for the next ship, **A** to toggle automatic control and **E** to end
+  the combat turn. Select the lower-left log to review recent battle events.
+- **Settings → Graphics → Cinematic combat** controls the moving backdrop,
+  engine trails, shield ripples and extra impact effects. Turning it off keeps
+  movement, shots and results visible. Turning off **Animated effects** also
+  freezes idle motion. Neither option changes the combat rules.
+
 ## Local hot seat
 
 Choose **New Game**, select the first civilization, and click **Local hot seat ·

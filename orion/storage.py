@@ -18,7 +18,7 @@ from .display import UI_SCALES
 SAVE_VERSION = 70
 DEFAULT_SETTINGS = {"fullscreen": False, "animated_background": True, "sound": True,
                     "music": True, "music_volume": 30, "galaxy_palette": DEFAULT_PALETTE,
-                    "galaxy_background": True, "system_zoom": True, "autosave": True,
+                    "cinematic_combat": True, "galaxy_background": True, "system_zoom": True, "autosave": True,
                     "living_environments": True,
                     "galaxy_style": DEFAULT_STYLE, "ui_scale": 100}
 

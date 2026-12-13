@@ -2531,7 +2531,25 @@ class App:
         self.field=None
         pg.key.stop_text_input()
 
+    def inspect_ship(self, ship_id):
+        if self.dialog or self.screen != "combat" or not self.game.combat.ship(ship_id):
+            return
+        self.dialog = {"combat_ship_info": ship_id, "inspection_tab": "weapons", "inspection_page": 0,
+                       "return_focus": self.focus}
+        self.focus, self.pressed = "dialog_close", None
+        self.buttons = []
+        self.combat_last_update = self.time
+
+    def inspect_tab(self, tab):
+        self.dialog.update(inspection_tab=tab, inspection_page=0)
+
+    def inspect_page(self, delta):
+        self.dialog["inspection_page"] = max(0, self.dialog["inspection_page"]+delta)
+
     def cancel_dialog(self):
+        if self.dialog and self.screen=="combat":
+            self.combat_last_update=self.time
+            self.combat_ai_due=self.time+.4
         focus=self.dialog.get("return_focus") if self.dialog else None
         self.dialog=None
         self.buttons=[]
@@ -3344,6 +3362,13 @@ class App:
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
+        if self.pause_return=="combat":
+            with campaign_ui.native_bars(self):
+                self.draw_pause_panel()
+        else:
+            self.draw_pause_panel()
+
+    def draw_pause_panel(self):
         visible=self.canvas.logical_rect(self.window.get_rect().move(-self.viewport.x,-self.viewport.y))
         left,top=(visible.centerx-261,max(0,visible.centery-244)) if self.canvas.layout is None else (459,218)
         panel(self.canvas,(left,top,522,487))
@@ -3465,6 +3490,10 @@ class App:
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
+        if "combat_ship_info" in self.dialog:
+            from .combat_inspector import draw
+            draw(self)
+            return
         if "ship_info" in self.dialog:
             from .ship_info import draw
             draw(self)
@@ -3609,6 +3638,9 @@ class App:
                 self.map_camera.resize(self.map_rect,layout_now.chart)
             self.galaxy_layout=layout_now
             logical=layout_now.size
+        elif page=='combat':
+            # Pausing redraws the same camera behind the native-size pause panel.
+            layout=reference_layout(SIZE,available,page)
         elif page=='menu':
             # Fit the whole title and footer, even at the largest UI scale.
             logical=available
@@ -3640,7 +3672,7 @@ class App:
         self.canvas.text_regions=[]
         if self.campaign_page:
             campaign_ui.background(self)
-        elif self.screen not in ("splash", "menu") and not self.solar_layout:
+        elif page != "combat" and self.screen not in ("splash", "menu") and not self.solar_layout:
             full=self.screen not in (*GAME_SCREENS,"pause")
             self.backdrop.draw(self.canvas,self.time,self.settings["animated_background"],full)
             if self.screen not in ("menu",*GAME_SCREENS,"pause"):

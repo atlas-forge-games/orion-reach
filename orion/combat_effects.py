@@ -103,7 +103,8 @@ class CombatAnimation:
 
     def moving_position(self):
         fraction = min(1.0, self.elapsed/self.duration)
-        step = fraction*(len(self.path)-1)
+        # Accelerate and brake without altering the duration, route or endpoints.
+        step = fraction*fraction*(3-2*fraction)*(len(self.path)-1)
         index = min(int(step), len(self.path)-2)
         a, b = self.path[index:index+2]
         return a[0]+(b[0]-a[0])*(step-index), a[1]+(b[1]-a[1])*(step-index)
@@ -118,7 +119,7 @@ class CombatAnimation:
         return None
 
     def draw(self, surface, project, *, origin=None, target=None, explosion_scale=1.0, anchors=None,
-             planet_explosion_scale=.35, projectile_zoom=1.0, live_projectile_ids=None):
+             planet_explosion_scale=.35, projectile_zoom=1.0, live_projectile_ids=None, flashes=None):
         if self.kind == "ordnance":
             for flight in self.flights:
                 start, end = project(flight["start"]), project(flight["end"])
@@ -137,10 +138,10 @@ class CombatAnimation:
                     hit = CombatAnimation("fire", flight["source_id"], (flight["start"], flight["end"]),
                                           flight["target_id"], flight["weapon"], flight["damage"],
                                           flight["destroyed"], elapsed=self.elapsed-.4+.18,
-                                          missed=flight["missed"], escorts=flight["escorts"])
+                                          missed=flight["missed"], escorts=flight["escorts"], absorbed=flight.get("absorbed", 0))
                     hit.draw(surface, project, origin=end, target=end,
                              explosion_scale=planet_explosion_scale if flight["target_id"] in anchors else explosion_scale,
-                             projectile_zoom=projectile_zoom)
+                             projectile_zoom=projectile_zoom, flashes=flashes)
                 elif live_projectile_ids is None or flight["id"] in live_projectile_ids:
                     # Non-impacting warheads stay visible at the end of the
                     # movement segment while the rest of the salvo resolves.
@@ -189,6 +190,8 @@ class CombatAnimation:
                                             weapon, zoom=projectile_zoom, phase=age*30)
                 else:
                     self.draw_beam(surface, weapon, start, tip, shade, age)
+                    if flashes:
+                        flashes.beam(start, tip, shade, age)
         if age >= .18:
             impact = age-.18
             if self.destroyed:
@@ -198,7 +201,13 @@ class CombatAnimation:
                 pg.draw.circle(surface, color, target, radius, max(1, round(4*(1-impact/.4))))
                 if impact < .15:
                     pg.draw.circle(surface, (255, 226, 164), target, max(2, round(12*(1-impact/.15))))
-            text(surface, "MISS" if self.missed else f"−{self.damage}" if self.damage else "SHIELD", (target[0]+22, target[1]-22-round(impact*22)), 19, color, "mono")
+            if flashes and not self.missed:
+                flashes.impact(self, project(self.path[0]), target, impact)
+            label = "MISS" if self.missed else f"−{self.damage}" if self.damage else "SHIELD"
+            if flashes:
+                flashes.label(self, label, color, impact)
+            else:
+                text(surface, label, (target[0]+22, target[1]-22-round(impact*22)), 19, color, "mono")
 
     @staticmethod
     def draw_beam(surface, weapon, start, tip, shade, age):

@@ -1,4 +1,4 @@
-"""Read-only ship inspection for the combat laboratory."""
+"""Read-only ship inspection for campaign and simulator battles."""
 
 from collections import Counter
 import math

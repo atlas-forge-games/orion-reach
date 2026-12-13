@@ -122,18 +122,15 @@ class WindowLayout:
 @lru_cache(maxsize=64)
 def reference_layout(source, available, screen, *, compact=True):
     """Extra room goes into content. Keep outer gutters and dock margins stable."""
-    spatial = screen == 'combat'
-    if compact and available[0] < (source[0] if spatial else 1200):
+    if screen == 'combat':
+        from .combat_layout import battle_layout
+        return battle_layout(source, available)
+    if compact and available[0] < 1200:
         return PanelFlow.build(COMPACT_ROWS.get(screen, SINGLE_COLUMN), available, screen)
     width = available[0] if compact else max(source[0],available[0])
     target = (width, max(source[1],available[1]))
     if target == source:
         return None
-    if spatial:
-        from .combat_camera import BOARD as board
-        row = (board.top, board.bottom, LayoutAxis(source[0], target[0], board.right, 64))
-        return WindowLayout.for_view(source, target, fixed_x=(64, 64),
-                                     fixed_y=(board.bottom, 100), board=row)
     return WindowLayout.for_view(source, target, fixed_x=(64, 64), fixed_y=(48, 100))
 
 
@@ -156,7 +153,6 @@ COMPACT_ROWS = {
                             (810, ()), FOOTER),
     'planet': ((50, (660,)), (306, (278, 1068)), (810, ()), FOOTER),
     'planet_habitat': ((50, (660,)), (306, (278, 1068)), (840, (750,)), FOOTER),
-    'combat': ((110, ()), (749, (1050,)), (810, ()), FOOTER),
     'designer': ((104, (320, 976)), (762, (275, 974)),
                  (820, (256, 488, 720, 952, 1184)), FOOTER),
     'specialists': (HEADER, (280, ()), (823, (422,)), FOOTER),
@@ -226,10 +222,7 @@ class PanelFlow:
                     cell = cells.pop(0)
                     line.append(cell)
                     total += cell.w
-                # Preserve the aspect of the battle grid, including
-                # the camera positions used for zoom and selection.
-                spatial = screen == 'combat' and top == 110 and line[0].left == 0
-                row_height = round((bottom-top)*width/total) if spatial else bottom-top
+                row_height = bottom-top
                 if bottom == 900:
                     row_height = max(90, row_height)
                 left = used = 0
@@ -237,12 +230,12 @@ class PanelFlow:
                     used += cell.w
                     right = round(used*width/total)
                     columns = LayoutAxis(cell.w,right-left)
-                    if divisions and 180 <= top and bottom < 900 and not spatial:
-                        gutter = 24 if screen.startswith('planet') or screen in ('combat','production') else 64
+                    if divisions and 180 <= top and bottom < 900:
+                        gutter = 24 if screen.startswith('planet') or screen == 'production' else 64
                         columns = LayoutAxis(cell.w,right-left, gutter if cell.left == 0 else 6,
                                              gutter if cell.right == 1440 else 6,
                                              24 if left == 0 else 6,24 if right == width else 6)
-                    panes.append(Pane(cell, pg.Rect(left,next_y,right-left,row_height), columns,spatial))
+                    panes.append(Pane(cell, pg.Rect(left,next_y,right-left,row_height), columns))
                     left = right
                 next_y += row_height
             top = bottom
