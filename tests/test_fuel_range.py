@@ -283,9 +283,7 @@ class FuelInterfaceTests(unittest.TestCase):
     def click(self, key):
         self.app.render()
         button = next(b for b in self.app.buttons if b.key == key)
-        x, y = button.rect.center
-        v = self.app.viewport
-        pos = (round(v.x+x*v.w/1440), round(v.y+y*v.h/900))
+        pos = self.app.window_pos(button.rect.center)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()

@@ -173,16 +173,20 @@ class SurfacePlacementUITests(SurfaceFixture):
         before = self.game.to_dict()
         with patch.object(self.app, 'save_game', side_effect=AssertionError('Preview saved state')):
             for cancel in ('escape', 'right-click'):
-                self.click((169, 654))
+                scene = self.app.surface_scene_rect
+                point = (scene.x+145*scene.w/colony_layout.WIDTH,
+                         scene.y+340*scene.h/colony_layout.HEIGHT)
+                hq = next(b.rect.center for b in self.app.buttons if b.key == 'surface_headquarters')
+                self.click(point)
                 self.click_key('production_build_factory')
-                self.click((591, 554))  # Headquarters anchor.
+                self.click(hq)
                 self.assertIsNotNone(self.app.surface_build_preview)
                 self.assertIn('overlaps', self.app.notice)
                 if cancel == 'escape':
                     self.app.handle_event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
                     self.app.render()
                 else:
-                    self.click((169, 654), button=3)
+                    self.click(point, button=3)
                 self.assertIsNone(self.app.surface_build_preview)
                 self.assertEqual(self.game.to_dict(), before)
 

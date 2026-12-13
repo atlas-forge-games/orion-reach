@@ -113,7 +113,9 @@ def handle_input(app, event):
         return True
     if event.key in (pg.K_TAB, pg.K_DOWN, pg.K_UP):
         controls = [b.key for b in app.buttons if b.enabled and not b.key.startswith("empire_colony_")]
-        footer = [key for key in controls if key in ("galaxy_map", "end_turn")]
+        # Keyboard order follows the last row with the safe map shortcut first,
+        # independently of the order in which the dock and header are painted.
+        footer = [key for key in ("galaxy_map", "end_turn") if key in controls]
         keys = [key for key in controls if key not in footer]+list(view.keys)+footer
         if not keys:
             return True

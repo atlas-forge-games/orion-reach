@@ -137,13 +137,16 @@ class PopulationInfoUITests(PopulationInfoFixture):
         self.app.render()
 
     def click_population(self):
-        x, y = pg.Rect(POPULATION_RECT).center
-        pos = self.app.window_pos((x, y))
+        point = next((b.rect.center for b in self.app.buttons if b.key == 'population_info'),
+                     pg.Rect(POPULATION_RECT).center)
+        pos = self.app.window_pos(point)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=3, pos=pos))
 
     def test_population_header_refreshes_and_scaled_right_click_is_read_only(self):
-        self.app.viewport = pg.Rect(71, 39, 960, 600)
+        self.app.window = pg.display.set_mode((960, 600))
+        self.app.render()
+        self.app.present()
         self.app.focus = 'worker_workers'
         self.app.worker_source, self.app.worker_count = 'workers', 2
         before = self.app.game.to_dict()
@@ -157,10 +160,11 @@ class PopulationInfoUITests(PopulationInfoFixture):
         self.assertEqual((self.app.worker_source, self.app.worker_count), ('workers', 2))
         self.assertEqual(self.app.game.to_dict(), before)
         self.world.farmers = 3
-        with patch('orion.planet_view.text', wraps=text) as render_text:
+        with patch('orion.campaign_ui.text', wraps=text) as render_text:
             self.app.render()
             labels = [str(call.args[1]) for call in render_text.call_args_list]
-        self.assertIn('8 billion (+200 mil / turn) / 16 billion max', labels)
+        self.assertIn('8 B / 16 B', labels)
+        self.assertIn('+200 M / turn', labels)
 
     def test_stored_survey_never_reads_hidden_population_or_bonuses(self):
         game = self.app.game

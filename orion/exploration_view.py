@@ -126,6 +126,7 @@ def draw_exploration(app):
     text(surface, f"PAGE {app.exploration_page+1} / {last+1}", (65, 797), 10, FAINT, "mono")
     app.button("exploration_previous", "← Prev", (648, 781, 130, 37), lambda: app.change_exploration_page(-1), enabled=app.exploration_page>0)
     app.button("exploration_next", "Next →", (792, 781, 136, 37), lambda: app.change_exploration_page(1), enabled=app.exploration_page<last)
-    app.button("exploration_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("exploration_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("exploration_save", "Save · F5", (204, 834, 172, 45), app.save_game)
     text(surface, shorten("Discoveries are recovered automatically and saved with the campaign.", 413, 12, "sans"), (400, 845), 12, MUTED)

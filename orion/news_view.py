@@ -1,6 +1,6 @@
 """Saved discoveries, diplomatic results and fog-aware frontier reports."""
 
-from . import news
+from . import news, galaxy_chrome as chart
 from .ui import CYAN, GOLD, INK, MUTED, panel, paragraph, shorten, text
 
 NEWS_PER_PAGE = 3
@@ -33,13 +33,20 @@ def draw_news(app):
         planet = game.planet_at(tomb.system_id, tomb.planet_id) if tomb.planet_id is not None else None
         y = 294+index*163
         panel(surface, (64, y, 1312, 148))
-        text(surface, f"TURN {tomb.turn:03}  /  {tomb.category}", (86, y+17), 11, GOLD, "mono", 1)
-        text(surface, shorten(planet.name if planet else game.system_name(system.id) if system else tomb.headline, 1050, 27), (86, y+41), 27, CYAN)
+        surface.fill(chart.RULE,(90,y,2,163 if index<2 else 148))
+        surface.fill(CYAN,(86,y+23,10,10))
+        if planet and planet.biome in chart.WORLD_TILES:
+            chart.globe(surface,planet.biome,(161,y+73),80)
+        else:
+            symbol='diplomacy' if system is None else 'orbit' if tomb.category=='DISCOVERY' else 'radar'
+            chart.icon(surface,symbol,(161,y+73),52,chart.BLUE)
+        text(surface, f"TURN {tomb.turn:03}  /  {tomb.category}", (225, y+17), 11, GOLD, "mono", 1)
+        text(surface, shorten(planet.name if planet else game.system_name(system.id) if system else tomb.headline, 914, 27), (225, y+41), 27, CYAN)
         if system is None:
-            paragraph(surface, tomb.detail, (87, y+87), 1240, 15, INK, 22)
+            paragraph(surface, tomb.detail, (225, y+87), 1110, 15, INK, 22)
             continue
-        text(surface, shorten(tomb.headline, 1240, 15), (87, y+80), 15, INK)
-        paragraph(surface, tomb.detail, (87, y+106), 1240, 13, MUTED, 19)
+        text(surface, shorten(tomb.headline, 1110, 15), (225, y+80), 15, INK)
+        paragraph(surface, tomb.detail, (225, y+106), 1110, 13, MUTED, 19)
         key = f"news_system_{tomb.system_id}_{tomb.planet_id}"+(f"_raid_{tomb.order}" if tomb.order else "")
         if tomb.category == "DISCOVERY":
             app.button(key+"_discovery", "View system", (1188, y+41, 164, 37),

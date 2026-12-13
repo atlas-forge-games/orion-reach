@@ -8,7 +8,6 @@ import pygame as pg
 from orion.app import App
 from orion.model import new_game
 from orion.production_breakdown import describe, KINDS, ROLES
-from orion.planet_view import worker_row_rect
 from orion.fleet_art import load_ship_art
 
 class BreakdownTests(unittest.TestCase):
@@ -69,11 +68,12 @@ class BreakdownTests(unittest.TestCase):
                 app.game=self.game
                 app.open_planet(2)
                 before=self.game.to_dict()
-                targets=[(worker_row_rect(role).center,kind) for role,kind in ROLES.items()]
-                targets += [((310+i*124,100),kind) for i,kind in enumerate(KINDS)]
-                for pos,kind in targets:
-                    v=app.viewport
-                    pos=(round(v.x+pos[0]*v.w/1440),round(v.y+pos[1]*v.h/900))
+                targets = [('worker_'+role, kind) for role, kind in ROLES.items()]
+                targets += [('local_'+kind, kind) for kind in KINDS]
+                for key, kind in targets:
+                    app.render()
+                    app.present()
+                    pos = app.window_pos(next(b.rect.center for b in app.buttons if b.key == key))
                     app.handle_event(pg.event.Event(pg.MOUSEBUTTONUP,button=3,pos=pos))
                     self.assertEqual(app.dialog['output_breakdown'],describe(self.game,self.planet,kind))
                     app.render()

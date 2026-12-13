@@ -308,9 +308,7 @@ class MultipleEmpireInterfaceTests(unittest.TestCase):
         self.app.render()
         button = next(b for b in self.app.buttons if b.key == key)
         self.assertTrue(button.enabled, key)
-        x, y = button.rect.center
-        v = self.app.viewport
-        pos = (v.x+round(x*v.w/1440), v.y+round(y*v.h/900))
+        pos = self.app.window_pos(button.rect.center)
         for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(event, button=1, pos=pos))
             self.app.render()

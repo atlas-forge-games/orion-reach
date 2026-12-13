@@ -381,14 +381,20 @@ def draw_planet_overview(app):
     system = game.known_system(game.selected_system)
     planet = system.worlds[game.selected_planet]
     live = game.system_visible(system.id)
+    if app.campaign_page and app.campaign_page.side:
+        from .colony_dashboard import draw
+        return draw(app, system, planet)
     title = f"Colony of {planet.name}" if planet.colonized else planet.name
-    draw_planet_title(surface, title, 400 if app.planet_return == 'system' else 780 if game.is_observer else 460)
+    if app.campaign_page:
+        text(surface,shorten(title,394,28,"title"),(24,8),28,INK,"title")
+    else:
+        draw_planet_title(surface, title, 400 if app.planet_return == 'system' else 780 if game.is_observer else 460)
     if app.planet_return == 'system':
         app.button('planet_return', '← System', (440, 9, 136, 34), app.close_planet)
     if game.is_observer:
         text(surface, f"TURN {game.turn} · YEAR {game.year}     OBSERVER · READ ONLY",
              (1416, 22), 12, GOLD, "mono", right=True)
-    else:
+    elif not app.campaign_page:
         text(surface, f"TURN {game.turn}", (654, 12), 10, MUTED, "mono", right=True)
         text(surface, f"YEAR {game.year}", (654, 29), 10, MUTED, "mono", right=True)
         empire_stockpile(app, (676, 8, 740, 38))
@@ -507,9 +513,13 @@ def draw_production(app):
     game, surface = app.game, app.canvas
     sid, pid = game.selected_system, game.selected_planet
     planet = game.planet_at(sid, pid)
-    draw_game_brand(surface, (40, 8, 604, 24))
+    if not app.campaign_page:
+        draw_game_brand(surface, (40, 8, 604, 24))
     text(surface, shorten(f"{planet.name} · Choose production", 604, 30, "title"), (40, 36), 30, INK, "title")
-    empire_stockpile(app, (676, 24, 724, 62), include_research=False)
+    if not app.campaign_page:
+        empire_stockpile(app, (676, 24, 724, 62), include_research=False)
+    else:
+        text(surface, f"{game.planet_yields(planet)[0]} industry / turn", (1400,49), 18, CYAN, right=True)
     if app.surface_build_request:
         pg.draw.rect(surface, PANEL, (40, 78, 1360, 28))
         text(surface, "Build here: choose a building, then preview and confirm its position on the surface.", (40, 83), 15, GOLD)
@@ -520,7 +530,7 @@ def draw_production(app):
     app.button("production_designer", "Ship designer →", (1170, 108, 230, 30), app.open_designer)
     panel(surface, (486, 146, 428, 631))
     queue = planet.construction_queue
-    text(surface, f"CONSTRUCTION QUEUE · {len(queue)}/20", (502, 164), 12, GOLD, "mono")
+    text(surface, f"CONSTRUCTION QUEUE · {len(queue)}/{MAX_QUEUE}", (502, 164), 14, GOLD, "sans_bold")
     from .economy import local_bonuses
     modifiers = local_bonuses(planet, game.bonuses_for(planet.owner))
     if not planet.trade_goods:
@@ -538,16 +548,23 @@ def draw_production(app):
         project = queue[i]
         spec = project.spec
         y = 213+(i%6)*76
-        button = app.button(f"production_priority_{i}", "", (502, y, 330, 67),
+        name = display_name(spec, planet.habitat)
+        button = app.button(f"production_priority_{i}", name, (502, y, 330, 67),
                             lambda index=i: app.prioritize_production(index), "hotspot")
         if project.item_id in BUILDINGS:
             app.production_info_regions.append((project.item_id, pg.Rect(502, y, 396, 67)))
-        panel(surface, button.rect, (18, 32, 41), GOLD if app.is_active(button) else LINE)
-        text(surface, shorten(f"{i+1}. {display_name(spec, planet.habitat)}", 304, 15), (515, y+8), 15, INK)
+        current = i == 0 and not planet.trade_goods
+        panel(surface, button.rect, (19, 47, 66) if current else (13, 30, 45),
+              CYAN if app.is_active(button) else LINE)
+        project_art(surface, project.item_id, (511, y+8, 52, 50), project.design, habitat=planet.habitat)
+        text(surface, shorten(f"{i+1}. {name}", 248, 16, "sans_bold"), (573, y+5), 16, INK, "sans_bold")
         eta = "Paused" if planet.trade_goods else turn_label(estimates[i])
-        text(surface, f"{project.progress}/{spec.work_cost} work · {eta}", (515, y+30), 11, CYAN)
-        status = "Click to resume construction" if planet.trade_goods else game.construction_status(planet) if i == 0 else "Click to make current"
-        text(surface, shorten(status, 304, 10), (515, y+49), 10, MUTED)
+        text(surface, f"{project.progress}/{spec.work_cost} work · {eta}", (573, y+27), 14, CYAN)
+        status = "Click to resume construction" if planet.trade_goods else game.construction_status(planet) if current else "Click to make current"
+        text(surface, shorten(status, 248, 14), (573, y+45), 14, MUTED)
+        if current or project.progress:
+            from .campaign_ui import meter
+            meter(surface, 503, y+65, 328, project.progress/max(1,spec.work_cost), h=3)
         app.button(f"production_cancel_{i}", "×", (842, y, 56, 32), lambda index=i: app.cancel_construction(index))
         text(surface, shorten(project.refund_text, 64, 9), (898, y+47), 9, MUTED, right=True)
     if not queue:

@@ -53,6 +53,26 @@ In **Settings → Graphics**, turn off **Animated effects** to freeze the lighti
 and nebula drift, or turn off **Galaxy background** for a plain chart.
 Choose **Classic** under **Settings → Interface** for the original map style.
 
+## Campaign interface
+
+The galaxy, system and campaign screens share the resource reports and command
+bar. Click the research total to open Research. Press **G** to return to the
+galaxy map. **End turn** keeps the usual checks for orders and pending decisions.
+
+- **Research** shows all six fields. Point to a discovery for a preview,
+  right-click to inspect it, or select it to begin research.
+- **Empire** previews the highlighted colony. On a colony, select workers
+  from one row and then choose their new job. You can also use **−** to select
+  workers one at a time and **+** to assign them. Right-click a figure for
+  its production breakdown.
+- **Fleets** shows the location, condition, orders and upkeep of each ship.
+  Select a row to inspect that ship, visit its system or plot a course.
+- **Diplomacy** shows civilizations you have met. Select a contact to review
+  its priorities, treaties and proposals.
+
+At large interface scales the controls wrap or stack to keep text legible.
+Use the scroll wheel to reach the rest of a long screen.
+
 ## Solar systems
 
 Select a surveyed star and choose **Full system view**. Hover over a world

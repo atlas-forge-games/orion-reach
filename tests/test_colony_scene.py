@@ -160,7 +160,7 @@ class SceneInterfaceTests(unittest.TestCase):
             self.assertEqual(len(self.surface_keys()), min(len(BUILDINGS), earth.building_capacity)+2)
             buttons = [b for b in self.app.buttons if b.key.startswith("surface_")]
             for i, a in enumerate(buttons):
-                self.assertTrue(pg.Rect(24, 314, 1392, 526).contains(a.rect))
+                self.assertTrue(self.app.surface_scene_rect.contains(a.rect))
                 for b in buttons[i+1:]:
                     self.assertFalse(a.rect.colliderect(b.rect), (a.key, b.key))
         earth.biome = "Terran"

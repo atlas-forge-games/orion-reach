@@ -147,7 +147,8 @@ def draw_statistics(app):
     hint = (f"Records begin at turn {first}; earlier values were not stored." if first > 1 else
             "Hover over the graph to inspect a turn. New civilizations have no history before they exist.")
     text(surface, shorten(hint, 748, 11, "sans"), (65, 820), 11, MUTED)
-    app.button("statistics_pause", "Menu", (64, 850, 126, 36), app.pause)
+    if not app.campaign_page:
+        app.button("statistics_pause", "Menu", (64, 850, 126, 36), app.pause)
     app.button("statistics_save", "Save · F5", (204, 850, 172, 36), app.save_game)
     text(surface, shorten(f"{len(series)} civilizations · "+("All recorded turns" if not app.statistics_range else f"Last {app.statistics_range} turns"), 413, 12, "sans"),
          (400, 861), 12, MUTED)

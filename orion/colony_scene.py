@@ -158,7 +158,7 @@ def _landscape_view(image, size):
     return pg.transform.smoothscale(image.subsurface(crop), size)
 
 
-def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
+def draw_colony_scene(app, rect, game, system, planet, *, framed=True, survey_panel=False):
     surface = app.canvas
     rect = pg.Rect(rect)
     old_clip = surface.get_clip()
@@ -264,7 +264,7 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True):
         console_frame(surface, rect, filled=False)
         surface.set_clip(old_clip)
         return
-    if not planet.colonized:
+    if not planet.colonized and not survey_panel:
         left, top = rect.centerx-226, rect.y+round(rect.h*.51)
         panel(surface, (left, top, 452, 94), (15, 29, 38))
         text(surface, "No colony established", (left+23, top+16), 25, INK, "title")

@@ -358,7 +358,9 @@ class SixFieldTests(unittest.TestCase):
 
         idle = labels()
         self.assertIn('40 RP banked', idle)
-        self.assertIn('Choose →', idle)
+        choices = [b for b in app.buttons if b.key.startswith('research_choose_')]
+        self.assertEqual(len(choices), 18)
+        self.assertTrue(all(b.label for b in choices))
         self.assertIn(rate, idle)
         click_name('automated_factories')
         self.assertEqual((game.technology.progress, game.research), (40, 0))

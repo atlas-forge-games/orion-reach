@@ -509,8 +509,7 @@ class ArsenalUITests(unittest.TestCase):
         identifier, rect = next((m, r) for m, r in app.module_regions if m == "plasma")
         before = app.game.to_dict()
         app.present()
-        v = app.viewport
-        position = (round(v.x+rect.centerx*v.w/1440), round(v.y+rect.centery*v.h/900))
+        position = app.window_pos(rect.center)
         app.handle_event(pg.event.Event(pg.MOUSEBUTTONUP, {"button": 3, "pos": position}))
         self.assertEqual(app.dialog["module"], identifier)
         self.assertEqual(app.game.to_dict(), before)

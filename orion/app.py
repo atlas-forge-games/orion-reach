@@ -70,6 +70,7 @@ from .fleets import fleet_containing
 from .galaxy_fleet_view import FLEET_SHIPS_PER_PAGE, PICKER_SHIPS_PER_PAGE, draw_fleet, draw_fleet_popup, draw_fuel_range, draw_map_fleets, draw_map_guardians, draw_order_panel, guardian_markers, draw_map_pirates, pirate_markers, star_label_rects, ordered_ships
 from .galaxy_system_view import PLANETS_PER_PAGE, draw_system_panel, system_entries, entry_key
 from .motherships import visible_at
+from . import campaign_ui
 from .galaxy_layout import DEFAULT_LAYOUT, GalaxyLayout
 from .galaxy_hud import draw_galaxy_header, draw_galaxy_commands, draw_resource_popup
 from .galaxy_background import draw_galaxy_background
@@ -112,6 +113,8 @@ class App:
         self.dialog_view=DisplayView()
         self.dialog_canvas=None
         self.displayed_dialog=None
+        self.campaign_page=None
+        self.inspected_ship_id=None
         self.empire_layout=None
         self.empire_scroll=ColonyScroll()
         self.viewport=pg.Rect(0,0,*self.windowed_size)
@@ -538,6 +541,8 @@ class App:
 
     @property
     def hud_layout(self):
+        if self.campaign_page:
+            return self.campaign_page.hud
         return self.solar_layout.hud if self.solar_layout else self.galaxy_layout
 
     def on_galaxy_chart(self,screen=None):
@@ -800,6 +805,7 @@ class App:
         visible=ships[self.fleet_page*FLEETS_PER_PAGE:(self.fleet_page+1)*FLEETS_PER_PAGE]
         if visible:
             ship=visible[0]
+            self.inspected_ship_id=ship.id
             self.focus=f"ship_view_{ship.id}" if ship.in_transit else f"ship_send_{ship.id}"
         else:
             self.focus="fleet_build_first"
@@ -2198,7 +2204,7 @@ class App:
         else:
             self.clear_worker_selection()
 
-    def select_worker_role(self,role):
+    def select_worker_role(self,role,quantity=None):
         planet=self.game.planet_at(self.game.selected_system,self.game.selected_planet)
         if planet.owner!=PLAYER or self.game.strategy_error():
             return
@@ -2208,7 +2214,12 @@ class App:
             if getattr(planet,role)>0:
                 self.worker_source=role
                 x=None if self.keyboard_mode else self.mouse[0]
-                self.worker_count=worker_selection_count(getattr(planet,role),x)
+                if self.campaign_page and self.campaign_page.side:
+                    from .colony_dashboard import selected_count
+                    rect=next((b.rect for b in self.buttons if b.key=='worker_'+role),None)
+                    self.worker_count=quantity or (selected_count(rect,getattr(planet,role),x) if rect else 1)
+                else:
+                    self.worker_count=worker_selection_count(getattr(planet,role),x)
         else:
             try:
                 self.game.move_worker(self.game.selected_system,self.game.selected_planet,self.worker_source,role,count=self.worker_count)
@@ -2663,8 +2674,7 @@ class App:
                     if any(b.key=="planet_strain" and b.rect.collidepoint(self.mouse) for b in self.buttons):
                         self.show_strain_info()
                         return
-                    from .population_info import POPULATION_RECT
-                    if pg.Rect(POPULATION_RECT).collidepoint(self.mouse):
+                    if any(b.key=="population_info" and b.rect.collidepoint(self.mouse) for b in self.buttons):
                         self.show_population_info()
                         return
                     building=next((b for b in reversed(self.buttons)
@@ -2677,10 +2687,16 @@ class App:
                     if self.game.selected_planet is None or not (self.selected_habitat() or self.game.system_visible(self.game.selected_system)):
                         return
                     planet=self.game.planet_at(self.game.selected_system,self.game.selected_planet)
-                    row_right=worker_area_right(planet)
-                    kind=next((value for role,value in ROLES.items() if worker_row_rect(role,row_right).collidepoint(self.mouse)),None)
-                    if kind is None:
-                        kind=next((value for i,value in enumerate(KINDS) if pg.Rect(302+i*124,86,120,57).collidepoint(self.mouse)),None)
+                    if self.campaign_page and self.campaign_page.side:
+                        hit=next((b.key for b in self.buttons if b.key.startswith(('worker_','local_')) and b.rect.collidepoint(self.mouse)),None)
+                        kind = None
+                        if hit:
+                            kind = hit[6:] if hit.startswith('local_') else ROLES[hit[7:]]
+                    else:
+                        row_right=worker_area_right(planet)
+                        kind=next((value for role,value in ROLES.items() if worker_row_rect(role,row_right).collidepoint(self.mouse)),None)
+                        if kind is None:
+                            kind=next((value for i,value in enumerate(KINDS) if pg.Rect(302+i*124,86,120,57).collidepoint(self.mouse)),None)
                     if kind:
                         self.show_output_breakdown(kind)
                         return
@@ -2983,6 +2999,12 @@ class App:
         b=Button(key,label,pg.Rect(rect),action,subtitle,style,enabled,icon,shortcut,badge)
         self.buttons.append(b)
         active=self.is_active(b)
+        if self.campaign_page and self.screen!='pause' and not key.startswith('dialog_'):
+            if style=='command_dock':
+                active=active or key=='open_'+campaign_ui.ACTIVE.get(self.screen,self.screen)
+                style='chart_dock'
+            elif style=='command_primary':
+                style='chart_primary'
         if (self.on_galaxy_chart() or (self.solar_layout and self.screen=="system")) and not key.startswith("dialog_"):
             style={"command_dock":"chart_dock", "command_primary":"chart_primary",
                    "command":"chart_action", "tab":"console_tool", "tab_active":"console_active",
@@ -3001,6 +3023,10 @@ class App:
         return b
 
     def chrome(self,section="COMMAND",back=None):
+        if self.campaign_page:
+            if self.campaign_page.layout:
+                campaign_ui.section_title(self,section)
+            return
         plaque=pg.Rect(58,28,318,72)
         panel(self.canvas,plaque)
         draw_game_brand(self.canvas,plaque,section)
@@ -3316,6 +3342,8 @@ class App:
 
     def draw_pause(self):
         getattr(self,"draw_"+self.pause_return)()
+        if self.campaign_page:
+            campaign_ui.bars(self)
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
@@ -3570,7 +3598,13 @@ class App:
         layout=None
         page=self.pause_return if self.screen=="pause" else self.screen
         self.solar_layout=None
-        if self.on_galaxy_chart(page):
+        self.campaign_page=campaign_ui.fit(self,page,available)
+        if self.campaign_page:
+            logical,layout=self.campaign_page.logical,self.campaign_page.layout
+            if page=='empire':
+                from .empire_view import layout_for
+                self.empire_layout=layout_for(self,available)
+        elif self.on_galaxy_chart(page):
             system_view=page=="system"
             layout_now=GalaxyLayout.fit(available,collapsed=self.inspector_collapsed,
                                         system_view=system_view,observer=bool(self.game and self.game.is_observer))
@@ -3604,7 +3638,9 @@ class App:
         self.production_cards.clear()
         self.production_info_regions=[]
         self.canvas.text_regions=[]
-        if self.screen not in ("splash", "menu") and not self.solar_layout:
+        if self.campaign_page:
+            campaign_ui.background(self)
+        elif self.screen not in ("splash", "menu") and not self.solar_layout:
             full=self.screen not in (*GAME_SCREENS,"pause")
             self.backdrop.draw(self.canvas,self.time,self.settings["animated_background"],full)
             if self.screen not in ("menu",*GAME_SCREENS,"pause"):
@@ -3616,7 +3652,10 @@ class App:
             # Rebuild its layout and targets before another event can use them.
             return self.draw_frame()
         from .campaign_navigation import draw as draw_campaign_navigation
-        if not self.solar_layout:  # System resource reports are drawn above the map link.
+        if self.campaign_page:
+            if self.screen!='pause':
+                campaign_ui.bars(self)
+        elif not self.solar_layout:  # System resource reports are drawn above the map link.
             draw_campaign_navigation(self)
         if self.dialog:
             self.draw_dialog_layer((width,height),available,scale)

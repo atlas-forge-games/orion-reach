@@ -302,10 +302,10 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
             self.app.render()
 
     def test_worker_clicks_change_production_save_and_do_not_create_or_lose_workers(self):
-        from orion.planet_view import worker_icon_layout
         earth = self.app.game.planet_at(0, 2)
-        first, step = worker_icon_layout(earth.workers)
-        self.click("worker_workers", x=first+(earth.workers-1)*step)
+        self.app.render()
+        row = next(b.rect for b in self.app.buttons if b.key == "worker_workers")
+        self.click("worker_workers", x=row.right-11)
         self.assertEqual(self.app.worker_source, "workers")
         self.click("worker_scientists")
         self.assertEqual((earth.farmers, earth.workers, earth.scientists), (2, 5, 1))
@@ -316,11 +316,11 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
         self.click("worker_farmers")
         self.click("worker_farmers")
         self.assertEqual(self.app.game.to_dict(), before)
-        from orion import planet_view
-        with patch.object(planet_view, "text", wraps=planet_view.text) as drawn:
+        from orion import campaign_ui
+        with patch.object(campaign_ui, "text", wraps=campaign_ui.text) as drawn:
             self.app.render()
         strings = [str(call.args[1]) for call in drawn.call_args_list]
-        for expected in ("NET CREDITS", "FOOD / USED", "INDUSTRY", "RESEARCH", "+2", "10 / 8", "5"):
+        for expected in ("NET CREDITS", "FOOD USED", "INDUSTRY", "RESEARCH", "+2 RP", "8 / 10", "5"):
             self.assertIn(expected, strings)
 
     def test_building_has_no_buy_control_but_normal_completion_opens_inspection(self):
@@ -340,9 +340,12 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
         self.click("surface_factory")
         self.assertEqual(self.app.screen, "colony")
         self.click("tab_overview")
-        bottom = [b.key for b in self.app.buttons if b.rect.top >= 820]
-        self.assertEqual(bottom, ["planet_strain", "planet_leader", "planet_populations",
-                                  "planet_specialists", "galaxy_map", "end_turn"])
+        main, scene = self.app.campaign_page.main, self.app.surface_scene_rect
+        bottom = [b.key for b in self.app.buttons if b.rect.top >= scene.bottom and main.contains(b.rect)]
+        self.assertEqual([k for k in bottom if k.startswith("planet_")],
+                         ["planet_strain", "planet_leader", "planet_populations", "planet_specialists"])
+        self.assertLessEqual(next(b.rect.bottom for b in self.app.buttons if b.key == 'galaxy_map'), scene.y)
+        self.assertGreaterEqual(next(b.rect.top for b in self.app.buttons if b.key == 'end_turn'), main.bottom)
         self.click("planet_world_3")
         self.assertEqual(self.app.game.selected_planet, 3)
         self.click("planet_return")
@@ -375,7 +378,8 @@ class PlanetOverviewInterfaceTests(unittest.TestCase):
         rows = [b for b in self.app.buttons if b.key.startswith("planet_world_")]
         self.assertEqual(len(rows), 8)
         for index, row in enumerate(rows):
-            self.assertTrue(pg.Rect(24, 54, 248, 244).contains(row.rect))
+            self.assertTrue(self.app.campaign_page.main.contains(row.rect))
+            self.assertLessEqual(row.rect.bottom, self.app.surface_scene_rect.y)
             self.assertTrue(all(not row.rect.colliderect(other.rect) for other in rows[index+1:]))
         before = copy.deepcopy(system.worlds)
         self.click("planet_world_7")

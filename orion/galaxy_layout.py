@@ -66,7 +66,7 @@ class GalaxyLayout:
     galaxy_link: pg.Rect | None
 
     @classmethod
-    def fit(cls, available, *, collapsed=False, system_view=False, observer=False):
+    def fit(cls, available, *, collapsed=False, system_view=False, observer=False, collapsed_minimum=375):
         width, height = available
         slots = _header(width, observer)
         top = slots[-1].bottom
@@ -77,7 +77,7 @@ class GalaxyLayout:
         if stacked:
             min_chart_h = max(375, round(chart_w*.52))
         else:
-            min_chart_h = 375 if collapsed else 574
+            min_chart_h = collapsed_minimum if collapsed else 574
         footer = max(height-dock_h, top+min_chart_h+extra)
         chart = pg.Rect(0, top, chart_w, footer-top-extra)
         inspector = None

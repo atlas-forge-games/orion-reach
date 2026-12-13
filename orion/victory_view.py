@@ -87,7 +87,8 @@ def draw_race_objectives(app):
     if not rows:
         paragraph(surface, "Meet other civilizations to see their goals and aggregate progress.", (862, 352), 486, 16, MUTED, 26)
     text(surface, "Only known empires are shown. Hidden colony locations remain private.", (66, 806), 11, MUTED)
-    app.button("objectives_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("objectives_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("objectives_save", "Save · F5", (204, 834, 172, 45), app.save_game)
 
 
@@ -104,9 +105,12 @@ def draw_objectives(app):
     if racial:
         draw_race_objectives(app)
         return
+    from . import council, galaxy_chrome
+    from .race_art import draw_race_emblem
     own = len(colonies(game, "player"))
+    legacy_goal = race_goal(game)
     entries = (
-        ("conquest", "Conquest", f"Your empire controls {own} colonies.", "The last empire with inhabited colonies wins. Use fleets, bombardment and troop transports to defeat opposing empires."),
+        ("conquest", "Conquest", f"{own} "+("colony" if own==1 else "colonies")+" under your control", "The last empire with inhabited colonies wins. Use fleets, bombardment and troop transports to defeat opposing empires."),
         ("council", "Galactic Council", "Win the galactic election.", "Build diplomatic support and population, then secure the council's vote. Rivals may reject the election and continue the conflict."),
         ("race", "Civilization legacy", race_goal(game).title, "Complete your civilization's unique goals. Open Your race objectives for exact requirements, live progress and known rivals."),
     )
@@ -115,14 +119,38 @@ def draw_objectives(app):
         panel(surface, (x, 286, 420, 420))
         text(surface, title.upper(), (x+23, 312), 13, GOLD, "mono")
         text(surface, "ON" if condition in enabled else "OFF", (x+395, 312), 12, CYAN if condition in enabled else MUTED, right=True)
-        paragraph(surface, subtitle, (x+23, 362), 374, 25, INK, 34)
-        paragraph(surface, description, (x+23, 470), 374, 17, MUTED, 27)
+        if condition=="race":
+            draw_race_emblem(surface,game.race_id,(x+360,393),39)
+        else:
+            galaxy_chrome.icon(surface,'empire' if condition=='council' else 'flag',(x+360,393),52,CYAN)
+        paragraph(surface, subtitle, (x+23, 362), 284, 23, INK, 29)
+        if condition in enabled:
+            if condition=='race':
+                current,target=legacy_goal.current,max(1,legacy_goal.total)
+                status=f'{current} / {target} {legacy_goal.unit}' if legacy_goal.unit!='%' else f'{current}% complete'
+            elif condition=='council':
+                election=game.council.election
+                if election:
+                    current,target=election.tally.get('player',0),election.votes_needed
+                    status=f'{current} / {target} votes'
+                else:
+                    # Do not expose settlements in unexplored systems.
+                    current,target=int(bool(game.council.formed_turn)),1
+                    status='Council formed' if current else 'Awaiting the first council'
+            else:
+                current=own
+                target=own+len(known_rival_colonies(game))
+                status=f'{current} / {target} known colonies'
+            text(surface,status,(x+23,567),14,GOLD)
+            progress(surface,(x+23,598,373,6),min(1,current/max(1,target)))
+        paragraph(surface, description, (x+23, 467), 374, 15, MUTED, 21)
         if condition == "council":
             app.button("objectives_council", "Open council →", (x+23, 630, 374, 46), app.open_council, enabled=condition in enabled)
         elif condition == "race":
             app.button("objectives_details", "View your legacy →", (x+23, 630, 374, 46), lambda: setattr(app, "objectives_tab", "race"), "primary")
     text(surface, "Negative credits cost 10% interest per turn. Bankruptcy at -10,000 CR always ends your campaign.", (66, 753), 13, MUTED)
-    app.button("objectives_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("objectives_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("objectives_save", "Save · F5", (204, 834, 172, 45), app.save_game)
 
 

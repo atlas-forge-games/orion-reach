@@ -137,8 +137,10 @@ def draw_galaxy_header(app):
     stocks = f"{game.resources:,} RES stored. {report.resources:+,} RES / turn after fuel used for power generation."
 
     def show_empire(energy=False):
-        app.open_empire()
-        app.empire_filter = "power" if energy and report.energy_shortages else "all"
+        if app.screen != "empire":
+            app.open_empire()
+        if app.screen == "empire":
+            app.set_empire_filter("power" if energy and report.energy_shortages else "all")
 
     def change(n):
         return GREEN if n > 0 else RED if n < 0 else MIST
@@ -155,14 +157,18 @@ def draw_galaxy_header(app):
                   and app.resource_popup[1].collidepoint(app.mouse))
         if (over or inside) and not (app.keyboard_mode or app.dialog or app.map_drag):
             hover = (button, title, rows, link)
-        _metric(surface, rect, kind, label, amount, detail, color, over or inside)
+        _metric(surface, rect, kind, label, amount, detail, color, over or inside or
+                (key == "open_research" and app.screen == "research"))
         return rect
 
     card("credit_report", "credits", "CREDITS · DEBT" if game.credits < 0 else "CREDITS", f"{game.credits:,}",
          "Bankruptcy next turn!" if bankrupt else f"{report.income:+,} / turn", RED if bankrupt else change(report.income),
          lambda: app.show_resource_detail("Credit budget", budget, "credit_report"), "Credit budget", ledger,
          "Open credit report")
-    research = card("open_research", "research", "RESEARCH", f"{game.research:,} RP",
+    points = min(game.technology.project_cost, game.technology.progress+game.research) if project else 0
+    progress = f"{points:,}/{game.technology.project_cost:,}" if project else f"{game.research:,} RP"
+    science.insert(1, ("Banked", f"{game.research:,} RP"))
+    research = card("open_research", "research", "RESEARCH", progress,
                     f"{report.research:+,} / turn" if project else "Idle", GREEN if project else GOLD,
                     app.open_research, "Research", science, "Open research  ·  R")
     if active:
@@ -231,7 +237,7 @@ def draw_resource_popup(app, hover):
     icon(surface, "out", (right-6, rect.bottom-21), 17, CYAN)
 
 
-def draw_galaxy_commands(app, *, compact=False):
+def draw_galaxy_commands(app, *, compact=False, blocked=None):
     game, surface = app.game, app.canvas
     if compact:
         rects = tuple(pg.Rect(64+i*104, 813, 100, 61) for i in range(7))
@@ -255,10 +261,13 @@ def draw_galaxy_commands(app, *, compact=False):
         rect = rects[index]
         if not compact and rect.x > 1:
             surface.fill(RULE, (rect.x-1, rect.y+15, 1, rect.h-30))
-        app.button(key, label, rect, getattr(app, method), "command_dock",
+        if key == 'pause' and getattr(app,'campaign_page',None) and app.screen in (
+                'research','fleets','diplomacy','colony','exploration','shipyard','fleet','rival','statistics','objectives'):
+            key = app.screen+'_pause'
+        app.button(key, label, rect, getattr(app, method), "command_dock", enabled=not blocked,
                    icon=symbol, shortcut=shortcut, badge=badge)
     if not compact and layout.galaxy_link is None:
         handoff = game.hotseat and game.hotseat.active == "player" and game.colony_systems("rival")
         subtitle = "Pass to Player 2" if handoff else f"Turn {game.turn+1} · Year {game.year+1}"
         app.button("end_turn", "Pass to P2" if handoff else "End turn", layout.end_turn,
-                   app.advance_turn, "command_primary", subtitle=subtitle, shortcut="E")
+                   app.advance_turn, "command_primary", subtitle=blocked or subtitle, shortcut="E", enabled=not blocked)

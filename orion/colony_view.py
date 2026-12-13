@@ -256,7 +256,8 @@ def draw_colony(app):
         text(surface, title, (82, 725), 17, INK)
         text(surface, message, (82, 756), 12, MUTED)
 
-    app.button("colony_pause", "Menu", (64, 828, 126, 51), app.pause)
+    if not app.campaign_page:
+        app.button("colony_pause", "Menu", (64, 828, 126, 51), app.pause)
     app.button("colony_save", "Save · F5", (204, 828, 172, 51), app.save_game)
     text(surface, shorten(f"Resources: {game.resources:,} · {game.planet_resources(planet):+}/turn here, after {game.planet_energy(planet).fuel_used} RES fuel.", 414, 11, "sans"), (399, 828), 11, MUTED)
     power_text = (f"Power: ∞ / {power.demand} needed · Dyson grid" if power.unlimited else

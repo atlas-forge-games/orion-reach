@@ -7,11 +7,24 @@ PER_PAGE = 7
 
 
 def draw_research_tabs(app):
-    for mode, label, icon, x in (('new', 'New technologies', 'research', 824),
-                                 ('improvements', 'Improve existing', 'upgrade', 1104)):
-        app.button('research_mode_'+mode, label, (x, 124, 272, 46),
-                   lambda m=mode: app.select_research_mode(m),
-                   'console_mode_selected' if app.research_mode == mode else 'console_mode_tab', icon=icon)
+    from . import campaign_ui as ui
+    from contextlib import nullcontext
+    page = app.campaign_page
+    wide = page and page.hud.chart.w >= 1200
+    if wide:
+        chart = page.hud.chart
+        left = max(494, chart.right-ui.inspector_width(chart.w)-ui.GUTTER-455)
+        y, width, gap = chart.y+50, 226, 3
+    else:
+        left, y, width, gap = 824, 124, 272, 8
+    # Position both modes in the same coordinate system as the header.
+    with ui.native_bars(app) if wide else nullcontext():
+        for i, (mode, label, icon) in enumerate((('new', 'New technologies', 'research'),
+                                                ('improvements', 'Improve existing', 'upgrade'))):
+            rect = (left+i*(width+gap), y, width, 45 if wide else 46)
+            app.button('research_mode_'+mode, label, rect,
+                       lambda m=mode: app.select_research_mode(m),
+                       'console_mode_selected' if app.research_mode == mode else 'console_mode_tab', icon=icon)
 
 
 def draw_improvements(app):
@@ -19,7 +32,7 @@ def draw_improvements(app):
     game, surface, state = app.game, app.canvas, app.game.technology
     app.chrome('RESEARCH DIRECTORATE')
     app.button('research_back', '← Back · R', (64, 124, 195, 46), app.close_research, 'ghost')
-    text(surface, 'Equipment improvements', (290, 133), 28, INK, 'title')
+    text(surface, 'Improvements', (290, 133), 24, INK, 'title')
     rate = research_rate(game)
     draw_project_summary(app, rate)
     targets = improvements.available_targets(state)
@@ -84,6 +97,7 @@ def draw_improvements(app):
     text(surface, 'Performance upgrades apply to existing ships. Discounts apply to new orders.', (454, 740), 14, MUTED)
     text(surface, 'Base module figures round to whole points; larger hulls scale their equipment.', (454, 769), 12, FAINT)
     app.button('research_save', 'Save · F5', (64, 835, 172, 44), app.save_game)
-    app.button('research_pause', 'Menu', (250, 835, 132, 44), app.pause)
+    if not app.campaign_page:
+        app.button('research_pause', 'Menu', (250, 835, 132, 44), app.pause)
     text(surface, 'Switching transfers invested research points.', (409, 834), 12, MUTED)
     text(surface, 'Improvements do not advance research tiers.', (409, 855), 11, FAINT)

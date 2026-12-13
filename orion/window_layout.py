@@ -256,7 +256,7 @@ class PanelFlow:
 
     def pane_at(self, point):
         x, y = point
-        inside = max(0,min(1439,x)), max(0,min(899,y))
+        inside = max(0,min(1439,x)), max(0, min(self.panes[-1].source.bottom-1, y))
         return next((p for p in self.panes if p.source.collidepoint(inside)), self.panes[-1])
 
     def place(self, point):

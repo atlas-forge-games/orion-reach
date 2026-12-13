@@ -313,9 +313,9 @@ class EconomyInterfaceTests(unittest.TestCase):
     def test_mining_row_moves_real_workers_and_autosave_keeps_all_four_jobs(self):
         g = self.app.game
         p = g.planet_at(0, 2)
-        from orion.planet_view import worker_icon_layout
-        first, step = worker_icon_layout(p.workers)
-        self.click("worker_workers", x=first+(p.workers-1)*step)
+        self.app.render()
+        row = next(b.rect for b in self.app.buttons if b.key == "worker_workers")
+        self.click("worker_workers", x=row.right-11)
         self.assertEqual(self.app.worker_count, 1)
         self.click("worker_miners")
         self.assertEqual((p.workers, p.miners), (3, 3))
@@ -351,6 +351,11 @@ class EconomyInterfaceTests(unittest.TestCase):
         self.click("energy_report")
         self.assertEqual((self.app.screen, self.app.empire_filter), ("empire", "power"))
         self.assertEqual([p.name for _, p in colony_rows(g, "power")], ["Earth"])
+        # Header reports filter the open directory without toggling it closed.
+        self.click("population_report")
+        self.assertEqual((self.app.screen, self.app.empire_filter), ("empire", "all"))
+        self.click("energy_report")
+        self.assertEqual((self.app.screen, self.app.empire_filter), ("empire", "power"))
         self.click("empire_colony_0_2")
         self.assertEqual((self.app.screen, g.selected_planet), ("planet", 2))
 

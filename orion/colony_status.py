@@ -83,9 +83,9 @@ def footer_rects(surface):
             for i in range(4)]
 
 
-def draw_footer(app, system, planet, live):
+def draw_footer(app, system, planet, live, rects=None):
     surface, game = app.canvas, app.game
-    strain_rect, leader_rect, population_rect, specialist_rect = footer_rects(surface)
+    strain_rect, leader_rect, population_rect, specialist_rect = rects or footer_rects(surface)
     owned = planet.owner == PLAYER and live
     show_strain = owned or (live and game.is_observer)
     if show_strain:

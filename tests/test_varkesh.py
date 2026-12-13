@@ -593,7 +593,9 @@ class VarkeshInterfaceTests(unittest.TestCase):
         planet.slaves = 100
         self.app.open_system(0)
         self.app.open_planet(2)
-        self.click("worker_workers", x=852)  # Rightmost icon selects one of the large workforce.
+        self.app.render()
+        row = next(b.rect for b in self.app.buttons if b.key == "worker_workers")
+        self.click("worker_workers", x=row.right-11)  # Rightmost icon selects one of the large workforce.
         self.click("worker_scientists")
         self.assertEqual(planet.scientists, 1)
         game.set_workforce(0, 2, 54, 20)

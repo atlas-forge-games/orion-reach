@@ -236,9 +236,7 @@ class ProductionInterfaceTests(unittest.TestCase):
         self.app.present()
         button = next(b for b in self.app.buttons if b.key == key)
         self.assertTrue(button.enabled, key)
-        x, y = button.rect.center
-        v = self.app.viewport
-        pos = v.x+round(x*v.w/1440), v.y+round(y*v.h/900)
+        pos = self.app.window_pos(button.rect.center)
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.handle_event(pg.event.Event(kind, button=1, pos=pos))
             self.app.render()
@@ -266,7 +264,9 @@ class ProductionInterfaceTests(unittest.TestCase):
                         if b.key.startswith("production_build_") and b.enabled)
             if not next(b for b in self.app.buttons if b.key == "catalog_next").enabled:
                 break
+            previous = self.app.catalog_page
             self.click("catalog_next")
+            self.assertGreater(self.app.catalog_page, previous)
         return keys
 
     def test_picker_filters_research_and_slots_but_keeps_repeatable_choices(self):

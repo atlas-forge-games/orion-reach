@@ -91,7 +91,8 @@ def draw_rival(app):
         text(surface, "Inspect any colony. Objectives · V compares each civilization's progress toward victory." if game.is_observer else
              "Survey rival colonies to plan invasions. Objectives · V tracks progress toward victory.",
              (65, 798), 13, MUTED)
-    app.button("rival_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("rival_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("rival_save", "Save · F5", (204, 834, 172, 45), app.save_game)
     if rival:
         state = rival.technology
@@ -144,6 +145,7 @@ def draw_surveyed_rival(app):
     text(surface, f"PAGE {app.rival_page+1} / {last+1}", (89, 759), 10, FAINT, "mono")
     app.button("rival_previous", "← Prev", (1069, 746, 134, 34), lambda: app.change_rival_page(-1), enabled=app.rival_page>0)
     app.button("rival_next", "Next →", (1218, 746, 134, 34), lambda: app.change_rival_page(1), enabled=app.rival_page<last)
-    app.button("rival_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("rival_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("rival_save", "Save · F5", (204, 834, 172, 45), app.save_game)
     text(surface, shorten("Send a ship to refresh old surveys. Enemy voyages are hidden by fog.", 413, 12, "sans"), (400, 845), 12, MUTED)

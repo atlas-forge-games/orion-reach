@@ -22,6 +22,8 @@ FIELD_ICONS = {
 
 def draw_research(app):
     from .improvements_view import draw_improvements, draw_research_tabs
+    if app.campaign_page and app.campaign_page.side:
+        return draw_directorate(app)
     if app.research_mode == 'improvements':
         draw_improvements(app)
     elif app.research_overview:
@@ -215,7 +217,8 @@ def draw_field_overview(app):
             draw_choice_row(app, technology, (x+7, y+38+row*27, width-14, 25))
 
     app.button("research_save", "Save · F5", (64, 835, 172, 44), app.save_game)
-    app.button("research_pause", "Menu", (250, 835, 132, 44), app.pause)
+    if not app.campaign_page:
+        app.button("research_pause", "Menu", (250, 835, 132, 44), app.pause)
     text(surface, shorten("Left-click to choose or switch · Right-click a technology for information", 404, 12, "sans"), (409, 830), 12, MUTED)
     text(surface, shorten("Invested RP transfers · Only completed choices are permanent", 404, 11, "sans"), (409, 853), 11, FAINT)
 
@@ -257,7 +260,8 @@ def draw_six_fields(app):
         for row, technology in enumerate(options):
             draw_choice_row(app, technology, (x+7, y+65+row*28, width-14, 27))
     app.button('research_save', 'Save · F5', (64, 835, 172, 44), app.save_game)
-    app.button('research_pause', 'Menu', (250, 835, 132, 44), app.pause)
+    if not app.campaign_page:
+        app.button('research_pause', 'Menu', (250, 835, 132, 44), app.pause)
 
 
 def draw_branch_detail(app):
@@ -355,7 +359,8 @@ def draw_branch_detail(app):
         text(surface, caption, (x+15, y+228), 10, FAINT)
 
     app.button("research_save", "Save · F5", (64, 835, 172, 44), app.save_game)
-    app.button("research_pause", "Menu", (250, 835, 132, 44), app.pause)
+    if not app.campaign_page:
+        app.button("research_pause", "Menu", (250, 835, 132, 44), app.pause)
     text(surface, shorten("Your civilization legacy is tracked in Objectives.", 404, 12, "sans"), (409, 828), 12, MUTED)
     text(surface, shorten("PgUp / PgDn: browse tiers · Right-click a technology for information", 404, 10, "sans"), (409, 851), 10, FAINT)
 
@@ -428,3 +433,260 @@ def draw_technology_info(app, identifier):
         app.button('technology_info_next', '→', (x+155, y+653, 52, 35), lambda: app.dialog.update(technology_page=page+1), enabled=page < pages-1)
     text(surface, 'Information only · Research orders are unchanged', (x+30, y+710), 11, FAINT)
     app.button('dialog_close', 'Close · Esc', (x+720, y+690, 210, 40), app.cancel_dialog)
+
+
+def draw_directorate(app):
+    """Display every current choice. Inspection never calls the simulation."""
+    from . import campaign_ui as ui, galaxy_chrome as chart
+    from .galaxy_layout import split_row
+
+    s, game = app.canvas, app.game
+    state = game.technology
+    body, side = ui.heading(app, "Research", back=("research_back", "Back", app.close_research))
+    right = body.right - ui.GUTTER
+    ui.button(app, "research_save", "Save · F5", (right - 131, body.top + 9, 131, 34), app.save_game)
+    from .improvements_view import draw_research_tabs
+
+    draw_research_tabs(app)
+    grid = []
+    preview = None
+    cols = split_row(ui.GUTTER, body.y + 134, body.w - 2 * ui.GUTTER, (body.h - 181) // 3, 2, 20)
+    for i, branch in enumerate(BRANCHES.values()):
+        r = cols[i % 2].move(0, i // 2 * (cols[0].h + 16))
+        tier = state.next_tier(branch.id)
+        name = app.button(
+            "research_branch_" + branch.id,
+            branch.name,
+            (r.x, r.y, r.w, 48),
+            lambda k=branch.id: app.select_research_branch(k),
+            "chart_region",
+        )
+        rows = []
+        for j, tech in enumerate(choices(branch.id, tier)):
+            y = r.y + 48 + round(j * (r.h - 48) / 3)
+            row = pg.Rect(r.x, y, r.w, r.y + 48 + round((j + 1) * (r.h - 48) / 3) - y)
+            b = app.button(
+                "research_choose_" + tech.id,
+                tech.name,
+                row,
+                lambda k=tech.id: app.research_request(k),
+                "chart_region",
+                enabled=game.research_error(tech.id) is None,
+            )
+            app.technology_info_region(tech.id, row)
+            if app.is_active(b) or (not app.keyboard_mode and not app.dialog and row.collidepoint(app.mouse)):
+                preview = tech
+            rows.append((tech, row))
+        grid.append((branch, name, tier, rows))
+    selection = preview or TECHNOLOGIES.get(state.active)
+    for branch, button, tier, rows in grid:
+        r = button.rect
+        focus = selection and selection.branch == branch.id
+        color = CYAN if focus else chart.BLUE
+        chart.gradient(s, r, chart.LIGHT if focus or app.is_active(button) else chart.BAR, horizontal=True)
+        draw_console_icon(s, FIELD_ICONS[branch.id], (r.x + 13, r.y + 9), 30, color)
+        ui.label(
+            s, branch.name, r.x + 54, r.centery, 19 if r.w > 465 else 16, INK, "sans_bold", width=r.w - 202
+        )
+        ui.label(s, "Tier " + str(tier), r.right - 136, r.centery, 14, chart.MIST, "sans_bold")
+        tiers = branch_tiers(branch.id)
+        completed = state.completed_tiers(branch.id)
+        for t, slot in zip(tiers, split_row(r.right - 84, r.centery - 3, 70, 6, len(tiers), 2)):
+            s.fill(chart.GREEN if t in completed else CYAN if t == tier else chart.RULE, slot)
+        for tech, row in rows:
+            status = state.status(tech.id)
+            chosen = selection == tech
+            ui.row(s, row, chosen)
+            state_label = {
+                "active": "Researching",
+                "discovered": "Discovered",
+                "locked": "Locked",
+                "excluded": "Not chosen",
+            }.get(status)
+            space = 43
+            if state_label:
+                c = chart.GREEN if status in ("active", "discovered") else chart.MIST
+                caption = ui.label(
+                    s, state_label, row.right - 15, row.centery, 14, c, "sans_bold", right=True
+                )
+                space = caption.w + 34
+            else:
+                chart.icon(s, "chev", (row.right - 21, row.centery), 16, chart.BLUE)
+            fg = CYAN if chosen else chart.MIST if status in ("excluded", "locked") else MUTED
+            ui.label(
+                s,
+                tech.name,
+                row.x + 18,
+                row.centery,
+                17,
+                fg,
+                "sans_bold" if chosen else "sans",
+                width=row.w - space - 18,
+            )
+    draw_project_inspector(app, side, selection)
+
+
+def draw_project_inspector(app, side, tech):
+    from . import campaign_ui as ui, galaxy_chrome as chart
+    from .fleet_art import ship_portrait
+
+    s, game = app.canvas, app.game
+    state, rate = game.technology, research_rate(game)
+    x, w, top = side.x + 24, side.w - 48, side.y
+    right = x + w
+    art = pg.Rect(x, top + 59, w, 221)
+    ui.stars(s, pg.Rect(side.x + 1, top, side.w - 1, 295))
+    improvement = state.project if tech is None and state.active_improvement else None
+    current = bool(improvement or (tech and tech.id == state.active))
+    ui.cap(s, "Current project" if current else "Project preview" if tech else "Research", x, top + 32, GOLD)
+    ui.rule(s, x, top + 51, 60, GOLD)
+    if note := output_caption(game):
+        ui.label(s, note, x, top + 294, 14, GOLD, width=w)
+    if improvement:
+        from . import improvements
+        from .building_art import load_module_art
+
+        source = load_module_art(improvement.module)
+        if source:
+            ui.artwork(s, source, art)
+        else:
+            draw_console_icon(s, "upgrade", (art.centerx - 58, art.centery - 58), 116, CYAN)
+        spec = improvements.targets()[improvement.module]
+        track = improvements.track_name(improvement.module, improvement.track)
+        cost = state.project_cost
+        points = min(cost, state.progress + game.research)
+        ui.label(s, spec.name, x, top + 333, 26, INK, "title", width=w)
+        ui.label(s, f"{track}  ·  Level {improvement.level}", x, top + 370, 16, chart.BLUE, width=w)
+        ui.label(s, f"{points:,} / {cost:,} RP", x, top + 415, 19, INK, "sans_bold", width=w - 117)
+        ui.label(s, f"+{rate:,} RP / turn", right, top + 415, 15, chart.GREEN, "sans_bold", right=True)
+        ui.meter(s, x, top + 442, w, points / cost)
+        ui.label(s, project_eta(game, improvement, rate), x, top + 473, 16, chart.MIST)
+        ui.section(s, "Improvement", x, top + 520, w)
+        before, after = (
+            100 * improvements.benefit(level, improvement.track)
+            for level in (improvement.level - 1, improvement.level)
+        )
+        caption = "Cost reduction" if improvement.track == "manufacturing" else "Total bonus"
+        ui.label(s, f"{caption}   {before:.1f}% → {after:.1f}%", x, top + 561, 17, INK, width=w)
+        ui.button(
+            app,
+            "research_show_active",
+            "View active improvement",
+            (x, side.bottom - 63, w, 42),
+            app.show_research_project,
+            "info",
+        )
+        return
+    if tech is None:
+        draw_console_icon(s, "research", (side.centerx - 58, top + 111), 116, chart.BLUE)
+        ui.label(s, "Choose a discovery", x, top + 339, 26, INK, "title", width=w)
+        ui.label(s, f"{game.research:,} RP banked", x, top + 403, 21, GOLD, "sans_bold", width=w)
+        ui.label(s, f"+{rate:,} RP / turn", x, top + 448, 18, chart.GREEN)
+        paragraph(
+            s,
+            "Point to a technology to preview its benefits. Select one to begin research.",
+            (x, top + 508),
+            w,
+            16,
+            MUTED,
+            25,
+        )
+        return
+    buildings = [b for b in BUILDINGS.values() if b.enabled and b.technology == tech.id]
+    hull = next((h for h, t in HULL_TECHNOLOGIES.items() if t == tech.id), None)
+    if buildings:
+        from .building_art import load_building_art
+
+        source = load_building_art(buildings[0].id)
+        if source:
+            ui.artwork(s, source, art)
+        else:
+            draw_building_art(s, buildings[0].id, art)
+    elif hull:
+        ship_portrait(s, art, hull)
+    else:
+        draw_console_icon(
+            s, FIELD_ICONS.get(tech.branch, "research"), (art.centerx - 65, art.centery - 65), 130, CYAN
+        )
+    app.technology_info_region(tech.id, (x, top + 59, w, 330))
+    size = next((n for n in range(29, 17, -1) if font(n, "title").size(tech.name)[0] <= w), 18)
+    ui.label(s, tech.name, x, top + 333, size, INK, "title", width=w)
+    ui.label(s, f"{BRANCHES[tech.branch].name}  ·  Tier {tech.tier}", x, top + 370, 16, chart.BLUE, width=w)
+    cost = state.project_cost if current else tech.cost
+    status = state.status(tech.id)
+    value = min(cost, game.research + state.progress) if status in ("active", "available") else 0
+    progress = f"{value:,} / {cost:,} RP" if current else f"{cost:,} RP"
+    ui.label(s, progress, x, top + 415, 19, INK, "sans_bold", width=w - 117)
+    eta = project_eta(game, tech, rate)
+    ui.label(
+        s,
+        f"+{rate:,} RP / turn" if current else eta if status == "available" else status.title(),
+        right,
+        top + 415,
+        15,
+        chart.GREEN,
+        "sans_bold",
+        right=True,
+        width=115,
+    )
+    ui.meter(s, x, top + 442, w, 1 if status == "discovered" else value / cost)
+    note = eta if current else f"{value:,} RP would carry over" if status == "available" else status.title()
+    ui.label(s, note, x, top + 473, 16, chart.MIST, width=w)
+    ui.section(s, "Unlocks" if buildings or hull else "Effects", x, top + 520, w)
+    details = building_effects(game, buildings[0]) if len(buildings) == 1 else ()
+    if buildings:
+        ui.label(s, buildings[0].name, x, top + 557, 19, INK, "sans_bold", width=w)
+    if details:
+        from .colony_icons import draw_icon
+
+        for i, (symbol, fact) in enumerate(details):
+            y = top + 598 + i * 34
+            draw_icon(s, symbol, (x + 12, y), 23)
+            ui.label(s, fact, x + 37, y, 16, INK, width=w - 37)
+    else:
+        y = top + (583 if buildings else 542)
+        for part in wrapped_lines(tech.description, w, 16):
+            if y + 20 > side.bottom - (76 if current else 17):
+                break
+            text(s, part, (x, y), 16, MUTED)
+            y += 23
+    if current:
+        button = ui.button(
+            app,
+            "research_show_active",
+            "View current project",
+            (x, side.bottom - 63, w, 42),
+            app.show_research_project,
+            "info",
+        )
+        app.technology_info_region(tech.id, button.rect)
+
+
+def building_effects(game, spec):
+    """Base values from the active balance profile, before local production modifiers."""
+    from .research import building_maintenance
+
+    if spec.special_effect or spec.energy_per_resource:
+        return ()
+    rows = []
+    for symbol, amount, unit, bonus, role in (
+        ("industry", spec.industry, "industry", spec.industry_per_worker, "worker"),
+        ("research", spec.research, "RP", spec.research_per_scientist, "scientist"),
+        ("food", spec.food, "food", spec.food_per_farmer, "farmer"),
+        ("credits", spec.income, "CR", spec.income_per_population, "billion residents"),
+        ("resources", spec.resources, "resources", spec.resources_per_miner, "miner"),
+    ):
+        if amount:
+            label = f"+{amount:g} base {unit}"
+            if bonus:
+                label += f"   +{bonus:g} per {role}"
+            rows.append((symbol, label))
+    if spec.energy_output:
+        rows.append(("energy", f"+{spec.energy_output:g} energy"))
+    if not rows:
+        return ()
+    if spec.energy_use:
+        rows.append(("energy", f"{spec.energy_use:g} energy required"))
+    if upkeep := building_maintenance(spec.id, game.bonuses_for("player")):
+        rows.append(("credits", f"{upkeep:g} CR upkeep / turn"))
+    return rows if len(rows) <= 3 else ()

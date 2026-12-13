@@ -70,6 +70,12 @@ class CampaignNavigationTests(unittest.TestCase):
                     if self.app.solar_layout:
                         self.assertTrue(self.app.solar_layout.title.contains(galaxy.rect))
                         self.assertEqual(end.rect, self.app.solar_layout.hud.end_turn)
+                    elif self.app.campaign_page:
+                        hud = self.app.campaign_page.hud
+                        back_rect, end_rect = (self.app.canvas.slot(b.rect) for b in (galaxy, end))
+                        self.assertTrue(hud.chart.contains(back_rect))
+                        self.assertLessEqual(abs(end_rect.centerx - hud.end_turn.centerx), 1)
+                        self.assertEqual(end_rect.centery, hud.end_turn.centery)
                     else:
                         self.assertEqual(galaxy.rect.bottom, end.rect.bottom)
                     self.assertLess(galaxy.rect.right, end.rect.left)

@@ -23,73 +23,20 @@ BUTTON_STYLES = {
 }
 
 
-def _outline(rect, cut):
-    x, y, w, h = rect
-    right, bottom = x+w-1, y+h-1
-    cut = min(cut, max(0, w//3), max(0, h//3))
-    return [(x+cut, y), (right-cut, y), (right, y+cut),
-            (right, bottom-cut), (right-cut, bottom), (x+cut, bottom),
-            (x, bottom-cut), (x, y+cut)]
-
-
-def _gradient(surface, rect, top, bottom):
-    for y in range(rect.h):
-        blend = y/max(1, rect.h-1)
-        color = tuple(round(a+(b-a)*blend) for a, b in zip(top, bottom))
-        pg.draw.line(surface, color, (rect.x, rect.y+y), (rect.right-1, rect.y+y))
-
-
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=128)
 def _frame_image(size, scale, filled, accent, primary, active, enabled, compact, fill_color):
+    """Match the chart palette for dialogs, tables and secondary screens."""
+    from .galaxy_chrome import _plate, _gradient, PANEL, RULE
+    if primary or active:
+        return _plate(size, scale, 'primary' if primary and enabled else 'action', active, False)
     image = pg.Surface(size, pg.SRCALPHA)
-    r = image.get_rect()
-    unit = lambda value: max(1, round(value*scale))
-    cut, rim = unit(5 if compact else 13), unit(2 if compact else 5)
-    points = _outline(r, cut)
-    metal_top = (243, 208, 145) if primary else (96, 116, 127) if active else (67, 84, 94)
-    metal_bottom = (117, 82, 33) if primary else (32, 49, 60)
-    if not enabled:
-        metal_top, metal_bottom = (47, 62, 72), (24, 36, 45)
-    _gradient(image, r, metal_top, metal_bottom)
-    mask = pg.Surface(size, pg.SRCALPHA)
-    pg.draw.polygon(mask, (255, 255, 255, 255), points)
-    image.blit(mask, (0, 0), special_flags=pg.BLEND_RGBA_MULT)
-    pg.draw.aalines(image, (151, 173, 183) if active else (85, 105, 116), True, points)
-    inner = r.inflate(-2*rim, -2*rim)
-    inner_points = _outline(inner, max(unit(2), cut-rim))
     if filled:
-        face = pg.Surface(size, pg.SRCALPHA)
-        if primary:
-            top, bottom = ((255, 224, 163), (200, 153, 79)) if active else ((240, 204, 139), (175, 126, 59))
-        else:
-            top, bottom = ((29, 52, 64), (11, 27, 38)) if active else ((19, 35, 45), (6, 17, 25))
-            if fill_color is not None:
-                top = tuple(min(255, c+d) for c, d in zip(fill_color, (7, 11, 10)))
-                bottom = tuple(max(0, c-d) for c, d in zip(fill_color, (6, 7, 10)))
-        if not enabled:
-            top, bottom = (19, 27, 32), (9, 17, 23)
-        _gradient(face, inner, top, bottom)
-        mask.fill((0, 0, 0, 0))
-        pg.draw.polygon(mask, (255, 255, 255, 255), inner_points)
-        face.blit(mask, (0, 0), special_flags=pg.BLEND_RGBA_MULT)
-        image.blit(face, (0, 0))
-    else:
-        pg.draw.polygon(image, (0, 0, 0, 0), inner_points)
-    pg.draw.aalines(image, (14, 23, 29) if not primary else (97, 70, 34), True, inner_points)
-    # A narrow lit bevel reads as metal, with two restrained corner lights.
-    pg.draw.line(image, (191, 208, 214) if not primary else (255, 234, 186),
-                 (cut, unit(1)), (r.right-cut-unit(1), unit(1)))
-    if enabled:
-        color = GOLD if primary else accent
-        length = min(unit(24), max(unit(4), r.w//7))
-        inset = unit(2)
-        pg.draw.lines(image, color, False,
-                      [(inset, cut+length), (inset, cut), (cut, inset), (cut+length, inset)], unit(1))
-        if not compact:
-            pg.draw.lines(image, color, False,
-                          [(r.right-cut-length, r.bottom-inset-1),
-                           (r.right-cut-1, r.bottom-inset-1),
-                           (r.right-inset-1, r.bottom-cut-1)], unit(1))
+        colors = PANEL
+        if fill_color and fill_color != (12, 24, 35):
+            colors = (tuple(min(255, v+5) for v in fill_color), fill_color)
+        image.blit(_gradient(size, colors, False), (0, 0))
+    edge = RULE if accent in (CYAN, (69, 128, 150)) else accent
+    pg.draw.rect(image, edge, image.get_rect(), max(1, round(scale)))
     return image
 
 
@@ -157,11 +104,17 @@ def draw_console_button(button, surface, active=False, pressed=False):
             pg.draw.line(surface, CYAN, (r.x+10, r.bottom-1), (r.right-10, r.bottom-1), 2)
         return
     mode_tab = button.style in ("console_mode_tab", "console_mode_selected")
-    primary = button.style in ("console_primary", "console_title_primary", "console_mode_selected")
     compact = r.h < 45
-    console_frame(surface, r, primary=primary, active=active and not (mode_tab and pressed),
-                  enabled=button.enabled, compact=compact,
-                  accent=CYAN if active or button.style == "console_dock" else (69, 128, 150))
+    primary = button.style in ("console_primary", "console_title_primary")
+    from .galaxy_chrome import plate, gradient, LIGHT, BAR
+    if mode_tab:
+        selected = button.style == "console_mode_selected"
+        gradient(surface, r, LIGHT if active or selected else BAR)
+        if selected:
+            surface.fill(CYAN, (r.x, r.bottom-3, r.w, 3))
+    else:
+        style = "primary" if primary and button.enabled else "action" if button.enabled else "tool"
+        plate(surface, r, style, active, pressed)
     shift = 1 if pressed and button.enabled else 0
     color = FAINT if not button.enabled else (24, 25, 22) if primary else INK
     icon_color = color if primary else (89, 229, 255) if button.enabled else (90, 112, 124)

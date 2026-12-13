@@ -228,7 +228,12 @@ def draw_designer(app):
     spec = HULLS[design.kind]
     simulator = getattr(app, "combat_simulator", False)
     console_panel(surface, (24, 20, 1392, 78))
-    draw_game_brand(surface, (28, 23, 292, 72), "COMBAT SIMULATOR" if simulator else "SHIPYARD")
+    if simulator or not app.campaign_page:
+        draw_game_brand(surface, (28, 23, 292, 72), "COMBAT SIMULATOR" if simulator else "SHIPYARD")
+    else:
+        from .galaxy_chrome import icon
+        icon(surface,'fleets',(76,60),37,CYAN)
+        text(surface,'SHIPYARD',(112,51),16,GOLD,'sans_bold',1)
     centered(surface, "SHIP DESIGNER", (626, 34), 32, INK, "title")
     centered(surface, f"{spec.name} · {spec.external_mounts} mounts · {spec.internal_bays} internal "
              +("bay" if spec.internal_bays == 1 else "bays"), (626, 77), 12, CYAN)
@@ -264,4 +269,4 @@ def draw_designer(app):
                       "Existing ships and queued orders retain their equipment.")
     if saved and saved.fit_version < 3 and not unchanged:
         status = error or "Refit preview · Existing ships and queued orders retain their equipment."
-    text(surface, shorten(status, 1360, 11), (30, 882), 11, GOLD if error else MUTED)
+    text(surface, shorten(status, 566, 14), (840, 844), 14, GOLD if error else MUTED)

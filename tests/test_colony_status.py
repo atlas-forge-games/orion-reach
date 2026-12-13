@@ -11,10 +11,9 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
-from orion import administration, colony_status, specialists
+from orion import administration, campaign_ui, colony_status, specialists
 from orion.app import App
 from orion.model import new_game
-from orion.planet_view import SURFACE_RECT
 from orion.ui import GOLD
 
 
@@ -60,17 +59,21 @@ class ColonyStatusTests(unittest.TestCase):
                 app.settings["ui_scale"] = scale
                 app.open_planet(2)
                 app.render()
-                self.assertEqual(app.surface_scene_rect, pg.Rect(SURFACE_RECT))
+                self.assertTrue(app.canvas.get_rect().contains(app.surface_scene_rect))
+                self.assertGreater(app.surface_scene_rect.height, 200)
                 scene = app.canvas.slot(app.surface_scene_rect)
                 buttons = {b.key: app.canvas.slot(b.rect) for b in app.buttons}
                 keys = (*LOCAL, "galaxy_map", "end_turn")
                 for i, key in enumerate(keys):
-                    self.assertGreaterEqual(buttons[key].top, scene.bottom)
+                    if key == "galaxy_map":
+                        self.assertLessEqual(buttons[key].bottom, scene.top)
+                    else:
+                        self.assertGreaterEqual(buttons[key].top, scene.bottom)
                     for other in keys[i+1:]:
                         self.assertFalse(buttons[key].colliderect(buttons[other]), (key, other))
                 self.assertTrue(all(buttons[a].right <= buttons[b].left for a, b in zip(LOCAL, LOCAL[1:])))
                 if size[0] == 1920:
-                    self.assertEqual(buttons["planet_strain"].centery, buttons["end_turn"].centery)
+                    self.assertLessEqual(buttons["planet_strain"].bottom, buttons["end_turn"].top)
                 app.open_planet(3)
                 app.render()
                 self.assertEqual(app.canvas.slot(app.surface_scene_rect), scene)
@@ -82,14 +85,14 @@ class ColonyStatusTests(unittest.TestCase):
         home.buildings = ["barracks", "solar_array"]
         home.garrison = 3
         self.game.queue_building(0, 2, "research_lab")
-        with patch.object(colony_status, "text", wraps=colony_status.text) as draw:
+        with patch.object(campaign_ui, "text", wraps=campaign_ui.text) as draw:
             app.render()
         strings = [str(c.args[1]) for c in draw.call_args_list]
-        self.assertIn("2 buildings · 1 reserved / 8 slots", strings)
-        self.assertIn("3 garrison + 12 militia · +0% firepower", strings)
-        self.assertTrue(any(label.startswith("Barracks +") for label in strings))
+        self.assertIn("2 buildings · 1 reserved / 8 slots", [s for _, s in app.canvas.text_regions])
+        self.assertTrue(any("3 garrison + 12 militia · +0% firepower" in label for label in strings))
+        self.assertTrue(any("Barracks +" in label for label in strings))
         app.worker_source, app.worker_count = "workers", 1
-        pos = app.window_pos((960, 255))
+        pos = app.window_pos((app.surface_scene_rect.centerx, app.surface_scene_rect.bottom+23))
         for event, button in ((pg.MOUSEBUTTONDOWN, 1), (pg.MOUSEBUTTONUP, 1), (pg.MOUSEBUTTONUP, 3)):
             app.handle_event(pg.event.Event(event, button=button, pos=pos))
         self.assertIsNone(app.dialog)

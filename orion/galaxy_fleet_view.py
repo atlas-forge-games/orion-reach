@@ -729,7 +729,8 @@ def draw_fleet(app):
         destination = first.destination if first.in_transit else first.system_id
         app.button("fleet_view_system", "View destination" if first.in_transit else "View system",
                    (990, 720, 362, 58), lambda sid=destination: app.open_system(sid))
-    app.button("fleet_pause", "Menu", (64, 834, 126, 45), app.pause)
+    if not app.campaign_page:
+        app.button("fleet_pause", "Menu", (64, 834, 126, 45), app.pause)
     app.button("fleet_save", "Save · F5", (204, 834, 172, 45), app.save_game)
     text(surface, shorten("Ships sharing an orbit form a fleet. Send a selection to split it.", 413, 12, "sans"), (400, 845), 12, MUTED)
 

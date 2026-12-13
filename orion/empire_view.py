@@ -31,10 +31,29 @@ class EmpireLayout:
     row_height: int
     list_rect: pg.Rect
     compact: bool
+    short: bool = False
 
 
 def layout_for(app, viewport):
     width, available_height = viewport
+    page = getattr(app,'campaign_page',None)
+    if page:
+        width = page.main.w
+        available_height = page.hud.size[1]
+        compact = width < 1000
+        y = page.main.top
+        if page.main.h < 496:
+            # Put the queue beside the colony name and let the resource
+            # header stand in for the summary, leaving room for a full row.
+            return EmpireLayout(
+                width, available_height, pg.Rect(0,y,width,38), pg.Rect(0,0,0,0),
+                y+44, y+87, y+128, 128 if compact else 79,
+                pg.Rect(MARGIN,y+128,width-2*MARGIN,page.main.h-136),compact,short=True,
+            )
+        return EmpireLayout(width,available_height,pg.Rect(23,y+40,width-46,69),
+                            pg.Rect(MARGIN,y+128,width-2*MARGIN,78),y+226,y+276,y+316,
+                            168 if compact else 79,
+                            pg.Rect(MARGIN,y+316,width-2*MARGIN,page.main.bottom-y-327),compact)
     compact = width < 1240
     filters_top, sorts_top, rows_top = (164, 206, 244) if compact else (180, 226, 264)
     row_height = 168 if compact else 72
@@ -63,6 +82,8 @@ def stats_for(game, s):
 def columns(layout):
     starts = [MARGIN+16, MARGIN+246, MARGIN+372, MARGIN+490,
               MARGIN+600, MARGIN+710, MARGIN+830, MARGIN+940]
+    if layout.width < 1260:
+        starts = [MARGIN+round((layout.width-2*MARGIN-34)*k) for k in (.01,.223,.348,.448,.55,.65,.737,.823)]
     ends = starts[1:]+[layout.width-MARGIN-36]
     return [(x, end-x-16) for x, end in zip(starts, ends)]
 
@@ -70,7 +91,7 @@ def columns(layout):
 def draw_empire(app):
     surface, game = app.canvas, app.game
     layout = getattr(app, 'empire_layout', None)
-    if app.screen != 'empire' or layout is None or layout.width != surface.get_width():
+    if layout is None or (not app.campaign_page and layout.width != surface.get_width()):
         layout = layout_for(app, surface.get_size())
     s = summarize_empire(game)
     rows = colony_rows(game, app.empire_filter, app.empire_sort, app.empire_descending)
@@ -84,22 +105,35 @@ def draw_empire(app):
         view.focus_seen = None
     right = layout.width-MARGIN
 
-    panel(surface, layout.header)
-    brand = layout.header.copy()
-    brand.w = min(318, max(220, brand.w//3))
-    draw_game_brand(surface, brand, 'EMPIRE OVERVIEW')
-    left = brand.right+14
-    date = f'Year {game.year} · Turn {game.turn}'
-    title_size = 24 if layout.compact else 28
-    text(surface, shorten(game.empire_name, right-left-14, title_size, 'title'),
-         (left, layout.header.y+4), title_size, INK, 'title')
-    race_width = right-left-26-font(14).size(date)[0]
-    text(surface, shorten(RACES[game.race_id].name, race_width, 14),
-         (left, layout.header.bottom-21), 14, MUTED)
-    text(surface, date, (right-14, layout.header.bottom-21), 14, GOLD, right=True)
+    page = app.campaign_page
+    if page:
+        from . import campaign_ui as ui
+        if layout.short:
+            ui.section_title(app,'EMPIRE')
+        else:
+            ui.heading(app, 'Empire')
+            ui.label(surface,game.empire_name,right,page.main.y+82,20,GOLD,'title',right=True,width=layout.width-330)
+    else:
+        panel(surface, layout.header)
+        brand = layout.header.copy()
+        brand.w = min(318, max(220, brand.w//3))
+        draw_game_brand(surface, brand, 'EMPIRE OVERVIEW')
+        left = brand.right+14
+        date = f'Year {game.year} · Turn {game.turn}'
+        title_size = 24 if layout.compact else 28
+        text(surface, shorten(game.empire_name, right-left-14, title_size, 'title'),
+             (left, layout.header.y+4), title_size, INK, 'title')
+        race_width = right-left-26-font(14).size(date)[0]
+        text(surface, shorten(RACES[game.race_id].name, race_width, 14),
+             (left, layout.header.bottom-21), 14, MUTED)
+        text(surface, date, (right-14, layout.header.bottom-21), 14, GOLD, right=True)
 
-    panel(surface, layout.summary)
-    stats = stats_for(game, s)
+    stats = []
+    if not layout.short:
+        panel(surface, layout.summary)
+        stats = stats_for(game, s)
+        if page:
+            stats = [stats[i] for i in (0,1,2,4,5,7)]
     for i, (label, value, caption, color) in enumerate(stats):
         left = layout.summary.x+round(i*layout.summary.w/len(stats))
         end = layout.summary.x+round((i+1)*layout.summary.w/len(stats))
@@ -159,6 +193,11 @@ def draw_empire(app):
                            lambda: app.set_empire_filter('all'))
     finally:
         surface.set_clip(clip)
+    if page and page.side and rows:
+        key = next((b.key for b in app.buttons if b.key.startswith('empire_colony_') and app.is_active(b)), view.selected)
+        star, world = next(((st,p) for st,p in rows if row_key(st,p)==key),rows[0])
+        view.selected = row_key(star,world)
+        draw_preview(app,star,world,page.side)
     if view.maximum:
         track, thumb = view.scrollbar()
         pg.draw.rect(surface, (18, 30, 42), track, border_radius=5)
@@ -208,6 +247,8 @@ def draw_colony(app, layout, system, planet, y):
     else:
         draw_planet(surface, planet, (MARGIN+30, y+35), 36, f'{game.seed}:{system.id}:{planet.id}')
     name_width = layout.width-180 if layout.compact else 170
+    if layout.compact and layout.short:
+        name_width = r.w//2-68
     text(surface, shorten(planet.name, name_width, 18), (MARGIN+57, y+8), 18, GOLD if active else INK)
     text(surface, shorten(f'{system.name} · '+('Habitat' if planet.habitat else planet.size), name_width, 14),
          (MARGIN+57, y+34), 14, MUTED)
@@ -220,9 +261,14 @@ def draw_colony(app, layout, system, planet, y):
             text(surface, shorten(label, cell-8, 11), (x, y+58), 11, MUTED)
             text(surface, shorten(value, cell-8, 17), (x, y+74), 17, color)
             text(surface, shorten(detail, cell-8, 11), (x, y+96), 11, secondary)
-        text(surface, shorten(name, r.w-200, 17), (MARGIN+16, y+120), 17, INK)
-        text(surface, eta, (r.right-16, y+120), 14, GOLD, right=True)
-        text(surface, shorten(caption, r.w-32, 12), (MARGIN+16, y+142), 12, MUTED)
+        if layout.short:
+            space = r.w//2-18
+            text(surface, shorten(name, space, 17), (r.centerx, y+8), 17, INK)
+            text(surface, shorten(eta or caption, space, 14), (r.centerx, y+34), 14, GOLD)
+        else:
+            text(surface, shorten(name, r.w-200, 17), (MARGIN+16, y+120), 17, INK)
+            text(surface, eta, (r.right-16, y+120), 14, GOLD, right=True)
+            text(surface, shorten(caption, r.w-32, 12), (MARGIN+16, y+142), 12, MUTED)
     else:
         cols = columns(layout)
         for (x, width), (value, detail, color, secondary) in zip(cols[1:7], values):
@@ -237,3 +283,55 @@ def draw_colony(app, layout, system, planet, y):
         if progress is not None:
             pg.draw.rect(surface, LINE, (x, y+59, width, 3))
             pg.draw.rect(surface, GOLD, (x, y+59, round(width*max(0, min(1, progress))), 3))
+
+
+def draw_preview(app, star, p, r):
+    from . import campaign_ui as ui, galaxy_chrome as chart, system_art
+
+    s, g = app.canvas, app.game
+    x, w, top = r.x + 24, r.w - 48, r.y
+    ui.stars(s, pg.Rect(r.x + 1, top, r.w - 1, 299))
+    ui.cap(s, "Colony overview", x, top + 31, GOLD)
+    if p.habitat:
+        from .fleet_art import ship_portrait
+
+        ship_portrait(s, (x, top + 60, w, 219), "mothership")
+    else:
+        system_art.world_art(
+            s,
+            p,
+            f"{g.seed}:{star.id}:{p.id}",
+            (r.centerx, top + 168),
+            216,
+            app.time if app.settings["animated_background"] else 0,
+            earth=p.name == "Earth" and star.name == "Sol",
+            living=app.settings["living_environments"],
+        )
+    ui.label(s, p.name, x, top + 336, 35, INK, "title", width=w)
+    ui.label(s, f"{star.name}  ·  {p.biome}  ·  {p.size}", x, top + 384, 17, chart.BLUE, width=w)
+    ui.section(s, "Local status", x, top + 426, w)
+    report = g.population_report(p)
+    power = g.planet_energy(p)
+    name, eta, caption, progress = construction(g, p)
+    for i, (title, value) in enumerate(
+        [
+            ("Population", f"{p.population} / {report.capacity} B"),
+            ("Food balance", f"{report.balance:+}"),
+            ("Power balance", "∞" if power.unlimited else f"{power.balance:+}"),
+            ("Construction", name),
+        ]
+    ):
+        y = top + 466 + i * 40
+        ui.label(s, title, x, y, 16, MUTED)
+        ui.label(s, value, x + w, y, 16, INK, "sans_bold", right=True, width=w - 132)
+    if progress is not None:
+        ui.meter(s, x, top + 620, w, progress)
+    ui.label(s, eta or caption, x, top + 650, 15, GOLD, width=w)
+    ui.button(
+        app,
+        "empire_open_preview",
+        "Open colony",
+        (x, r.bottom - 70, w, 46),
+        lambda: app.open_empire_colony(star.id, p.id),
+        "empire",
+    )

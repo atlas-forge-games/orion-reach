@@ -394,10 +394,14 @@ class AIInterfaceTests(unittest.TestCase):
         game.ships = [Ship(i, "colony_ship", 0, owner=RIVAL if i % 2 else PLAYER) for i in range(1, 12)]
         game.next_ship_id = 12
         self.click("open_fleets")
-        visible = lambda: [b.key for b in self.app.buttons if b.key.startswith("ship_send_")]
-        self.assertEqual(visible(), ["ship_send_2", "ship_send_4", "ship_send_6", "ship_send_8"])
+        def visible():
+            return [b.key for b in self.app.buttons if b.key.startswith("fleet_select_")]
+        self.assertEqual(visible(), ["fleet_select_2", "fleet_select_4", "fleet_select_6", "fleet_select_8"])
+        self.click("fleet_select_4")
+        self.assertEqual([b.key for b in self.app.buttons if b.key.startswith("ship_send_")],
+                         ["ship_send_4"])
         self.click("fleets_next")
-        self.assertEqual(visible(), ["ship_send_10"])
+        self.assertEqual(visible(), ["fleet_select_10"])
         self.assertFalse(next(b for b in self.app.buttons if b.key == "fleets_next").enabled)
         self.assertEqual(self.app.focus, "ship_send_10")
 
