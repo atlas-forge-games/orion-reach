@@ -64,6 +64,8 @@ def draw_improvements(app):
                   (458, 344), 856, 22, INK, 32)
         return
     identifier = app.improvement_module
+    from . import research_art
+    research_art.draw(app, research_art.equipment(identifier), (1241,311,112,78), animate=True)
     spec = improvements.targets()[identifier]
     text(surface, spec.name, (452, 322), 27, INK, 'title')
     text(surface, 'Two independent tracks · Each uses your empire’s shared research points', (454, 363), 14, MUTED)

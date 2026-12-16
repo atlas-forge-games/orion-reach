@@ -3,7 +3,7 @@
 import math
 import pygame as pg
 
-from . import hyperlanes, race_victory
+from . import hyperlanes, race_victory, research_art
 from .fleet_art import ship_icon
 from .production import HULL_TECHNOLOGIES
 from .research import BRANCHES, TECHNOLOGIES, TIER_NAMES, branch_tiers, choices
@@ -333,12 +333,13 @@ def draw_branch_detail(app):
             text(surface, title, (x+15, y+33+line*21), 18, MUTED if status == 'excluded' else INK)
         hull = next((kind for kind, tech in HULL_TECHNOLOGIES.items() if tech == technology.id), None)
         building = next((b for b in BUILDINGS.values() if b.enabled and b.technology == technology.id), None)
-        if building:
+        illustrated = research_art.draw(app, technology.id, (x+width-96, y+74, 80, 64))
+        if building and not illustrated:
             draw_building_art(surface, building.id, (x+width-96, y+74, 80, 64))
-        elif hull:
+        elif hull and not illustrated:
             ship_icon(surface, (x+width-52, y+106), .95, kind=hull, race=app.game.race_id)
         # Art and short effect preview are separate from the complete right-click details.
-        detail_width = width-120 if building or hull else width-30
+        detail_width = width-120 if illustrated or building or hull else width-30
         lines = wrapped_lines(technology.description, detail_width, 12)
         for line, content in enumerate(lines[:6]):
             if line == 5 and len(lines) > 6:
@@ -416,8 +417,15 @@ def draw_technology_info(app, identifier):
     text(surface, shorten(technology.name, 700, 28, 'title'), (x+29, y+48), 28, INK, 'title')
     label = {'available': 'Available', 'active': 'Researching', 'discovered': 'Discovered', 'excluded': 'Not chosen', 'locked': 'Locked'}[status]
     text(surface, f'{cost} RP · {label}', (x+30, y+96), 14, CYAN)
-    if buildings:
-        draw_building_art(surface, buildings[0].id, (x+777, y+40, 145, 95))
+    preview = (x+777, y+40, 145, 95)
+    if not research_art.draw(app, identifier, preview, animate=True):
+        if buildings:
+            draw_building_art(surface, buildings[0].id, preview)
+        else:
+            hull = next((h for h,t in HULL_TECHNOLOGIES.items() if t == identifier), None)
+            if hull:
+                from .fleet_art import ship_portrait
+                ship_portrait(surface, preview, hull, race=game.race_id)
     rows = []
     for note in notes:
         rows.extend(wrapped_lines(note, width-60, 15))
@@ -546,11 +554,13 @@ def draw_project_inspector(app, side, tech):
         from . import improvements
         from .building_art import load_module_art
 
-        source = load_module_art(improvement.module)
-        if source:
-            ui.artwork(s, source, art)
-        else:
-            draw_console_icon(s, "upgrade", (art.centerx - 58, art.centery - 58), 116, CYAN)
+        key = research_art.equipment(improvement.module)
+        if not research_art.draw(app, key, art, animate=True):
+            source = load_module_art(improvement.module)
+            if source:
+                ui.artwork(s, source, art)
+            else:
+                draw_console_icon(s, "upgrade", (art.centerx - 58, art.centery - 58), 116, CYAN)
         spec = improvements.targets()[improvement.module]
         track = improvements.track_name(improvement.module, improvement.track)
         cost = state.project_cost
@@ -594,24 +604,25 @@ def draw_project_inspector(app, side, tech):
         return
     buildings = [b for b in BUILDINGS.values() if b.enabled and b.technology == tech.id]
     hull = next((h for h, t in HULL_TECHNOLOGIES.items() if t == tech.id), None)
-    if buildings:
-        from .building_art import load_building_art
+    if not research_art.draw(app, tech.id, art, animate=True):
+        if buildings:
+            from .building_art import load_building_art
 
-        source = load_building_art(buildings[0].id)
-        if source:
-            ui.artwork(s, source, art)
+            source = load_building_art(buildings[0].id)
+            if source:
+                ui.artwork(s, source, art)
+            else:
+                draw_building_art(s, buildings[0].id, art)
+        elif hull:
+            ship_portrait(s, art, hull, race=app.game.race_id)
         else:
-            draw_building_art(s, buildings[0].id, art)
-    elif hull:
-        ship_portrait(s, art, hull, race=app.game.race_id)
-    else:
-        draw_console_icon(
-            s, FIELD_ICONS.get(tech.branch, "research"), (art.centerx - 65, art.centery - 65), 130, CYAN
-        )
+            draw_console_icon(
+                s, FIELD_ICONS.get(tech.branch, "research"), (art.centerx - 65, art.centery - 65), 130, CYAN
+            )
     app.technology_info_region(tech.id, (x, top + 59, w, 330))
     size = next((n for n in range(29, 17, -1) if font(n, "title").size(tech.name)[0] <= w), 18)
     ui.label(s, tech.name, x, top + 333, size, INK, "title", width=w)
-    ui.label(s, f"{BRANCHES[tech.branch].name}  ·  Tier {tech.tier}", x, top + 370, 16, chart.BLUE, width=w)
+    ui.label(s, f"{BRANCHES[tech.branch].name}  ·  Tier {tech.tier}" if tech.branch in BRANCHES else "Ascension", x, top + 370, 16, chart.BLUE, width=w)
     cost = state.project_cost if current else tech.cost
     status = state.status(tech.id)
     value = min(cost, game.research + state.progress) if status in ("active", "available") else 0
