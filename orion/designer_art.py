@@ -14,12 +14,12 @@ def centered(surface, value, pos, size=14, color=INK, family="sans"):
     text(surface, value, (pos[0]-font(size, family).size(value)[0]//2, pos[1]), size, color, family)
 
 
-def hull(surface, kind, rect):
-    bounds = modular_art.draw(surface, kind, rect, cutaway=True, placements=())
+def hull(surface, kind, rect, race=None):
+    bounds = modular_art.draw(surface, kind, rect, cutaway=True, placements=(), race=race)
     if bounds is not None:
         return bounds
     from .fleet_art import load_ship_art
-    image = load_ship_art(kind)
+    image = load_ship_art(kind, race=race)
     target = surface.rect(rect) if hasattr(surface, "logical_rect") else pg.Rect(rect)
     if image is not None:
         bounds = image.get_rect().fit(target)
@@ -39,8 +39,8 @@ def equipment(surface, identifier, rect):
         pg.Surface.blit(surface, sprite, sprite.get_rect(center=target.center))
 
 
-def positions(kind, body):
-    return modular_art.mount_rects(kind, body)
+def positions(kind, body, race=None):
+    return modular_art.mount_rects(kind, body, race=race)
 
 
 def mount_frame(surface, rect, color, filled=True):
@@ -60,12 +60,13 @@ def draw_ship(app, preview):
         pg.draw.line(surface, (15, 32, 43), (x, 166), (x, 714))
     for y in range(170, 715, 32):
         pg.draw.line(surface, (15, 32, 43), (298, y), (950, y))
+    race = app.game.race_id
     proposed = dict(preview.mounts) if preview.fit_version == 3 else app.design_mounts
     body = modular_art.draw(surface, app.design_kind, (422, 160, 400, 552),
-                            cutaway=True, placements=tuple(proposed.items()))
+                            cutaway=True, placements=tuple(proposed.items()), race=race)
     if body is None:
-        body = hull(surface, app.design_kind, (422, 160, 400, 552))
-    rects = positions(app.design_kind, body)
+        body = hull(surface, app.design_kind, (422, 160, 400, 552), race)
+    rects = positions(app.design_kind, body, race)
     # Visible equipment uses exact artwork bounds. Click targets can be slightly
     # larger for small sockets; neither the sprite nor its mounting point moves.
     hits = {key: r.inflate(max(0, 30-r.w), max(0, 30-r.h)) for key, r in rects.items()}

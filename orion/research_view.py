@@ -336,7 +336,7 @@ def draw_branch_detail(app):
         if building:
             draw_building_art(surface, building.id, (x+width-96, y+74, 80, 64))
         elif hull:
-            ship_icon(surface, (x+width-52, y+106), .95, kind=hull)
+            ship_icon(surface, (x+width-52, y+106), .95, kind=hull, race=app.game.race_id)
         # Art and short effect preview are separate from the complete right-click details.
         detail_width = width-120 if building or hull else width-30
         lines = wrapped_lines(technology.description, detail_width, 12)
@@ -603,7 +603,7 @@ def draw_project_inspector(app, side, tech):
         else:
             draw_building_art(s, buildings[0].id, art)
     elif hull:
-        ship_portrait(s, art, hull)
+        ship_portrait(s, art, hull, race=app.game.race_id)
     else:
         draw_console_icon(
             s, FIELD_ICONS.get(tech.branch, "research"), (art.centerx - 65, art.centery - 65), 130, CYAN

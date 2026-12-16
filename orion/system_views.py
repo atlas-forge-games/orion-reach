@@ -355,14 +355,14 @@ def _planets(app, system, live, fleet, guardian, t):
         ships = fleet if world is anchor else []
         samples = ships[:3 if hit.w >= 200 else 1]
         if ships:
-            system_art.orbit(surface, center, diameter, hit.w, samples, t, front=False)
+            system_art.orbit(surface, center, diameter, hit.w, samples, t, game=app.game, front=False)
         system_art.world_art(surface, world, visual_seed(game, system, world), center, diameter, t,
                              earth=world.biome == "Terran" and world.name == "Earth",
                              living=living)
         if world is active:
             system_art.selection(surface, center, diameter, t)
         if ships:
-            system_art.orbit(surface, center, diameter, hit.w, samples, t, front=True)
+            system_art.orbit(surface, center, diameter, hit.w, samples, t, game=app.game, front=True)
         tags = []
         if world.id in guards:
             tags.append(("Pirate guard", encounters.COLOR))
@@ -398,12 +398,12 @@ def _inspect_world(app, system, t, tile, ships):
     pg.Surface.blit(surface, sky, surface.rect(area))
     width = hit.w+(area.w*.91-hit.w)*blend
     if ships:
-        system_art.orbit(surface, focus, diameter, width, ships, t, front=False, track_visible=False)
+        system_art.orbit(surface, focus, diameter, width, ships, t, game=app.game, front=False, track_visible=False)
     system_art.world_art(surface, world, visual_seed(app.game, system, world), focus, diameter, t,
                          earth=world.biome == "Terran" and world.name == "Earth",
                          living=True, inspect=True, projection_size=round(area.h*.81*surface.scale))
     if ships:
-        system_art.orbit(surface, focus, diameter, width, ships, t, front=True, track_visible=False)
+        system_art.orbit(surface, focus, diameter, width, ships, t, game=app.game, front=True, track_visible=False)
     if blend == 1:
         centered(surface, "Release to return to the system", area.centerx, area.bottom-21, 14, MIST)
     surface.set_clip(clip)

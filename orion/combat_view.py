@@ -5,6 +5,8 @@ from functools import lru_cache
 
 import pygame as pg
 
+from .civilisation_art import style
+
 from . import (
     combat_art,
     combat_camera,
@@ -64,20 +66,25 @@ SUPPORT_COLORS = {
 
 
 @lru_cache(maxsize=256)
-def tactical_sprite(kind, color, facing, cell_size=CELL, footprint=(1, 1), design=None):
+def tactical_sprite(kind, color, facing, cell_size=CELL, footprint=(1, 1), design=None, race=None):
     """Scale the saved ship's assembled artwork directly to its zoomed footprint."""
     length = SHIP_LENGTHS.get(kind, 50) * cell_size / 56
     width, height = footprint
     max_width = length if width == 1 else (width - 0.2) * cell_size
     max_height = min(38 * cell_size / CELL, length) if height == 1 else (height - 0.21) * cell_size
-    source = load_ship_art(kind, design)
+    source = load_ship_art(kind, design, race)
     if source is not None:
         sw, sh = source.get_size()
         oriented_w, oriented_h = (sh, sw) if facing else (sw, sh)
         ratio = min(max_width / oriented_w, max_height / oriented_h)
-        sprite = ship_sprite(kind, max(1, round(sh * ratio)), facing, design).copy()
+        sprite = ship_sprite(kind, max(1, round(sh * ratio)), facing, design, race).copy()
         if kind != "mothership" and facing:
-            combat_art.paint(sprite, color)
+            if race and race != "terran":
+                tinted = combat_art.paint(sprite.copy(), color)
+                tinted.set_alpha(72)
+                sprite.blit(tinted, (0, 0))
+            else:
+                combat_art.paint(sprite, color)
         return sprite
     # Procedural guardians and missing-asset fallbacks are drawn large first.
     paint_scale = max(1.0, 2 * max(max_width, max_height) / 60)
@@ -173,7 +180,7 @@ def cell_center(cell, camera_row=0):
     return round(BOARD.x + (cell[0] + 0.5) * CELL), round(BOARD.y + (cell[1] - camera_row + 0.5) * CELL)
 
 
-def sprite_for(ship, color, cell):
+def sprite_for(ship, color, cell, game=None):
     footprint = geometry.size(ship)
     if footprint == (1, 1):
         # Small craft keep their relative scale while filling more of the cell.
@@ -185,6 +192,7 @@ def sprite_for(ship, color, cell):
         max(1, round(cell)),
         footprint,
         ship.design,
+        style(game, ship.owner),
     )
 
 
@@ -413,7 +421,7 @@ def draw_battlefield(app):
         planetary = combat_planets.planet_for(app.game, ship) is not None
         if not planetary:
             icon_color = BEAMS[ship.weapon].color if ship.kind == "combat_drone" else color
-            sprite = sprite_for(ship, icon_color, cell_pixels)
+            sprite = sprite_for(ship, icon_color, cell_pixels, app.game)
             center = area.centerx, area.centery - max(1, round(cell_pixels * 0.018))
             pixels.blit(sprite, sprite.get_rect(center=center))
             if cinema:
@@ -542,7 +550,7 @@ def draw_battlefield(app):
         )
     if move_preview is not None:
         draw_movement_preview(surface, selected, move_preview, paths[move_preview], camera)
-        ghost = sprite_for(selected, combat_art.color_for(app, selected), cell_pixels).copy()
+        ghost = sprite_for(selected, combat_art.color_for(app, selected), cell_pixels, app.game).copy()
         ghost.set_alpha(129)
         dest = device_rect(pixels, camera.ship_rect(selected, move_preview))
         pixels.blit(ghost, ghost.get_rect(center=dest.center))
@@ -665,4 +673,4 @@ def draw_combat(app):
     with surface.native_space():
         combat_sky.draw(app, regions.field)
     draw_battlefield(app)
-    combat_hud.draw(app, regions, results, sprite_for)
+    combat_hud.draw(app, regions, results, lambda ship, tint, cell: sprite_for(ship, tint, cell, app.game))

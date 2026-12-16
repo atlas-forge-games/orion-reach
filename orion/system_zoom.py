@@ -272,7 +272,7 @@ class SystemZoom:
                 self.layer.blit(streak, streak.get_rect(center=center), special_flags=pg.BLEND_RGB_ADD)
             self._add(1-_ease(u, .26, .53))
 
-    def _planets(self, u, center, growth, t):
+    def _planets(self, u, center, growth, t, game=None):
         opacity = _ease(u, .32, .62)
         incl = .348+.13*(1-_ease(u, .32, .83))
         orbit = _ease(u, .44, .81)
@@ -305,12 +305,12 @@ class SystemZoom:
             self.stage.scale = scale
             ships = self.ships[:3 if width >= 200 else 1] if world is self.anchor and diameter*scale > 35 else []
             if ships:
-                system_art.orbit(self.stage, (px, py), diameter, width, ships, t, front=False)
+                system_art.orbit(self.stage, (px, py), diameter, width, ships, t, game=game, front=False)
             system_art.world_art(self.stage, world, seed, (px, py), diameter, t,
                                  earth=world.biome == "Terran" and world.name == "Earth",
                                  living=self.living, projection_size=max(8, round(diameter*self.scale)))
             if ships:
-                system_art.orbit(self.stage, (px, py), diameter, width, ships, t, front=True)
+                system_art.orbit(self.stage, (px, py), diameter, width, ships, t, game=game, front=True)
         if opacity < 1:
             _mix(self.stage, self.layer, 1-opacity)
 
@@ -331,7 +331,7 @@ class SystemZoom:
         growth = _ease(u, .122, .849)**1.89
         self._space(u, center)
         self._trails(u, center)
-        self._planets(u, center, growth, app.time if app.settings["animated_background"] else 0)
+        self._planets(u, center, growth, app.time if app.settings["animated_background"] else 0, app.game)
         pg.transform.smoothscale(self.stage, self.rect.size, self.buffer)
         if p < .18:
             app.window.blit(self.source, self.rect, self.rect)

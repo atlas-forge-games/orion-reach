@@ -12,6 +12,8 @@ from zlib import crc32
 import numpy as np
 import pygame as pg
 
+from .civilisation_art import style
+
 from . import orbital_weather as weather_fx
 from .fleet_art import ship_sprite
 from .ui import ASSETS
@@ -441,7 +443,7 @@ def _track(a, b, front):
     return line
 
 
-def orbit(canvas, center, diameter, width, ships, t, *, front, track_visible=True):
+def orbit(canvas, center, diameter, width, ships, t, *, front, track_visible=True, game=None):
     """Draw the far half before the world, so the globe occludes passing ships."""
     scale = canvas.scale
     radius = diameter*scale/2
@@ -459,7 +461,7 @@ def orbit(canvas, center, diameter, width, ships, t, *, front, track_visible=Tru
         x, y = _orbit_point(angle, a, b)
         dx, dy = _orbit_point(angle+math.pi/2, a, b)
         height = max(10, round(min(scale*45, max(scale*21, radius*.35))*(1+.21*depth)))
-        sprite = ship_sprite(ship.kind, 96, design=ship.design)
+        sprite = ship_sprite(ship.kind, 96, design=ship.design, race=style(game, ship.owner))
         if sprite is None:
             continue
         local = pg.Surface((height*3, height*3), pg.SRCALPHA)

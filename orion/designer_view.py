@@ -72,7 +72,7 @@ def draw_hulls_and_library(app, design):
         mount_frame(surface, r, GOLD if selected else CYAN if app.is_active(button) else (55, 77, 89))
         if selected:
             pg.draw.rect(surface, (48, 42, 29), r.inflate(-5, -5))
-        draw_hull(surface, kind, (49, r.y+3, 37, 32))
+        draw_hull(surface, kind, (49, r.y+3, 37, 32), game.race_id)
         text(surface, spec.name, (97, r.y+8), 17, INK)
     text(surface, "BLUEPRINTS", (42, 438), 13, GOLD, "mono", 1)
     app.button("design_new", "+ New blueprint", (40, 467, 212, 31), app.new_design)

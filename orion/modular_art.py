@@ -11,6 +11,7 @@ import pygame as pg
 from .designs import HULLS, MODULES, DRONE_BAYS
 from .ship_fitting import arrange
 from .ui import ASSETS
+from . import civilisation_art as art
 
 ROOT = ASSETS / "ships" / "modular"
 KINDS = ("frigate", "destroyer", "cruiser", "battleship", "carrier", "titan")
@@ -133,9 +134,11 @@ def mapped_rect(kind, rect, body):
                    max(1, round(w*body.w/bounds.w)), max(1, round(h*body.h/bounds.h)))
 
 
-def mount_rects(kind, body, limits=None):
+def mount_rects(kind, body, limits=None, race=None):
     """Exact drawn sockets, shared by sprite assembly and designer input."""
     limits = limits or counts(kind)
+    if race and art.hull(race, kind) is not None:
+        return art.rectangles(race, kind, limits, body)
     layout, result = LAYOUTS[kind], {}
     for group, total in zip(("weapon", "core", "hangar"), limits):
         locations = layout.get(group, ())
@@ -211,8 +214,24 @@ def put_component(surface, identifier, rect, *, stretch=False):
 
 
 @lru_cache(maxsize=48)
-def assembled(kind, placements, limits, cutaway=False):
+def assembled(kind, placements, limits, cutaway=False, race=None):
     """Cached exterior or designer cutaway, independent of design name/ID."""
+    foreign = art.hull(race, kind) if race else None
+    if foreign is not None:
+        image = foreign.copy()
+        sockets = mount_rects(kind, image.get_rect(), limits, race)
+        for slot, identifier in placements:
+            if slot not in sockets or (slot.startswith("core_") and not cutaway):
+                continue
+            r = sockets[slot]
+            if slot.startswith("hangar_"):
+                for fraction in (.2, .5, .8):
+                    drone = pg.Rect(0, 0, r.w, max(1, r.h//4))
+                    drone.center = r.centerx, round(r.y+r.h*fraction)
+                    put_component(image, identifier, drone)
+            else:
+                put_component(image, identifier, r)
+        return image
     original, _ = source(kind)
     if original is None:
         return None
@@ -260,28 +279,28 @@ def assembled(kind, placements, limits, cutaway=False):
     return image
 
 
-def ship_image(kind, design=None, *, cutaway=False, placements=None):
+def ship_image(kind, design=None, *, cutaway=False, placements=None, race=None):
     if kind not in KINDS:
         return None
     fitted, limits = fitting(kind, design)
-    return assembled(kind, tuple(placements) if placements is not None else fitted, limits, cutaway)
+    return assembled(kind, tuple(placements) if placements is not None else fitted, limits, cutaway, race)
 
 
 @lru_cache(maxsize=192)
-def scaled(kind, placements, limits, width, height, cutaway=False):
-    image = assembled(kind, placements, limits, cutaway)
+def scaled(kind, placements, limits, width, height, cutaway=False, race=None):
+    image = assembled(kind, placements, limits, cutaway, race)
     if image is None:
         return None
     target = image.get_rect().fit((0, 0, max(1, width), max(1, height)))
     return pg.transform.smoothscale(image, target.size)
 
 
-def draw(surface, kind, rect, *, design=None, cutaway=False, placements=None):
+def draw(surface, kind, rect, *, design=None, cutaway=False, placements=None, race=None):
     """Draw once in native pixels and return the same bounds in layout units."""
     target = surface.rect(rect) if hasattr(surface, "logical_rect") else pg.Rect(rect)
     fitted, limits = fitting(kind, design)
     sprite = scaled(kind, tuple(placements) if placements is not None else fitted, limits,
-                    target.w, target.h, cutaway)
+                    target.w, target.h, cutaway, race)
     if sprite is None:
         return None
     bounds = sprite.get_rect(center=target.center)

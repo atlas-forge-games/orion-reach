@@ -3,6 +3,8 @@
 import math
 import pygame as pg
 
+from .civilisation_art import style
+
 from .branding import draw_game_brand
 from .building_art import draw_building_art
 from .habitat_modules import display_name
@@ -93,12 +95,12 @@ def empire_stockpile(app, rect, *, include_research=True):
              (x+inset, rect.y+(35 if large else 22)), rate_size, RED if rate < 0 else MUTED)
 
 
-def project_art(surface, item_id, rect, design=None, *, habitat=False):
+def project_art(surface, item_id, rect, design=None, *, habitat=False, race=None):
     rect = pg.Rect(rect)
     if item_id in BUILDINGS:
         draw_building_art(surface, item_id, rect, habitat=habitat)
     elif item_id in SHIP_TYPES or design:
-        ship_icon(surface, rect.center, min(rect.w/64, rect.h/74), kind=design.kind if design else item_id, design=design)
+        ship_icon(surface, rect.center, min(rect.w/64, rect.h/74), kind=design.kind if design else item_id, design=design, race=race)
     else:
         pg.draw.ellipse(surface, CYAN, rect.inflate(-rect.w//3, -8), 4)
         pg.draw.ellipse(surface, GOLD, rect.inflate(-rect.w//2, -18), 2)
@@ -316,7 +318,7 @@ def construction_panel(app, game, system, planet, live):
         project = queue[0]
         spec = project.spec
         text(surface, shorten(display_name(spec, planet.habitat), 307, 20), (1090, 91), 20, INK)
-        project_art(surface, project.item_id, (1095, 122, 93, 85), project.design, habitat=planet.habitat)
+        project_art(surface, project.item_id, (1095, 122, 93, 85), project.design, habitat=planet.habitat, race=style(app.game, planet.owner))
         turns = game.queue_estimates(planet)[0] if live else None
         text(surface, turn_label(turns) if live else "Last observed", (1205, 131), 22, CYAN)
         text(surface, f"{project.progress} / {spec.work_cost} work", (1205, 169), 12, MUTED)
@@ -491,7 +493,7 @@ def production_catalog(app, identifiers, *, x, width, page_field, key, title):
         card = pg.Rect(x, 146+i*63, width, 59)
         app.production_cards[item_id] = card
         panel(surface, card)
-        project_art(surface, item_id, (x+9, card.y+5, 48, 49), design, habitat=planet.habitat)
+        project_art(surface, item_id, (x+9, card.y+5, 48, 49), design, habitat=planet.habitat, race=style(app.game, planet.owner))
         action_rect = pg.Rect(card.right-96, card.centery-15, 84, 30)
         text_x = x+66
         text_width = action_rect.left-text_x-10
@@ -556,7 +558,7 @@ def draw_production(app):
         current = i == 0 and not planet.trade_goods
         panel(surface, button.rect, (19, 47, 66) if current else (13, 30, 45),
               CYAN if app.is_active(button) else LINE)
-        project_art(surface, project.item_id, (511, y+8, 52, 50), project.design, habitat=planet.habitat)
+        project_art(surface, project.item_id, (511, y+8, 52, 50), project.design, habitat=planet.habitat, race=style(app.game, planet.owner))
         text(surface, shorten(f"{i+1}. {name}", 248, 16, "sans_bold"), (573, y+5), 16, INK, "sans_bold")
         eta = "Paused" if planet.trade_goods else turn_label(estimates[i])
         text(surface, f"{project.progress}/{spec.work_cost} work · {eta}", (573, y+27), 14, CYAN)

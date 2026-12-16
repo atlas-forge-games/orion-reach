@@ -24,19 +24,19 @@ def _legacy_ship_art(kind):
         return None
 
 
-def load_ship_art(kind, design=None):
-    image = modular_art.ship_image(kind, design)
+def load_ship_art(kind, design=None, race=None):
+    image = modular_art.ship_image(kind, design, race=race)
     return image if image is not None else _legacy_ship_art(kind)
 
 
-def ship_sprite(kind, height, facing=0, design=None):
+def ship_sprite(kind, height, facing=0, design=None, race=None):
     placements, limits = modular_art.fitting(kind, design)
-    return _ship_sprite(kind, height, facing, placements, limits)
+    return _ship_sprite(kind, height, facing, placements, limits, race)
 
 
 @lru_cache(maxsize=192)
-def _ship_sprite(kind, height, facing, placements, limits):
-    image = modular_art.assembled(kind, placements, limits) if limits else None
+def _ship_sprite(kind, height, facing, placements, limits, race):
+    image = modular_art.assembled(kind, placements, limits, race=race) if limits else None
     if image is None:
         image = _legacy_ship_art(kind)
     if image is None:
@@ -46,20 +46,20 @@ def _ship_sprite(kind, height, facing, placements, limits):
     return pg.transform.rotate(sprite, -90*facing) if facing else sprite
 
 
-def ship_portrait(surface, rect, kind, color=CYAN, *, design=None):
+def ship_portrait(surface, rect, kind, color=CYAN, *, design=None, race=None):
     """Fit the built ship's artwork into a portrait at the display resolution."""
     rect = pg.Rect(rect)
-    image = load_ship_art(kind, design)
+    image = load_ship_art(kind, design, race)
     if image is None:
-        ship_icon(surface, rect.center, min(rect.size)/76, color, kind=kind, design=design)
+        ship_icon(surface, rect.center, min(rect.size)/76, color, kind=kind, design=design, race=race)
         return
     target = surface.rect(rect) if hasattr(surface, "logical_rect") else rect
     bounds = image.get_rect().fit(target)
-    sprite = ship_sprite(kind, max(1, bounds.h), design=design)
+    sprite = ship_sprite(kind, max(1, bounds.h), design=design, race=race)
     pg.Surface.blit(surface, sprite, sprite.get_rect(center=target.center))
 
 
-def ship_icon(surface, center, scale=1.0, color=CYAN, kind="colony_ship", facing=0, design=None):
+def ship_icon(surface, center, scale=1.0, color=CYAN, kind="colony_ship", facing=0, design=None, race=None):
     if kind == "mothership":
         from .mothership_art import draw
         draw(surface, center, scale, color, facing)
@@ -67,7 +67,7 @@ def ship_icon(surface, center, scale=1.0, color=CYAN, kind="colony_ship", facing
     if kind in MONSTERS:
         draw_monster(surface, center, kind, scale, facing)
         return
-    sprite = ship_sprite(kind, max(1, round((43 if kind == "combat_drone" else 68)*scale)), facing, design)
+    sprite = ship_sprite(kind, max(1, round((43 if kind == "combat_drone" else 68)*scale)), facing, design, race)
     if sprite is not None:
         surface.blit(sprite, sprite.get_rect(center=center))
         # Owner-colored running lights remain legible at tactical and map scales.

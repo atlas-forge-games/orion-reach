@@ -1,0 +1,494 @@
+{
+  "serevan": {
+    "sheet": "serevan-skirr.png",
+    "hulls": {
+      "destroyer": [
+        416,
+        12,
+        110,
+        320
+      ],
+      "frigate": [
+        87,
+        43,
+        141,
+        265
+      ],
+      "battleship": [
+        348,
+        343,
+        246,
+        372
+      ],
+      "cruiser": [
+        79,
+        358,
+        157,
+        346
+      ],
+      "titan": [
+        306,
+        728,
+        323,
+        492
+      ],
+      "carrier": [
+        63,
+        735,
+        188,
+        453
+      ]
+    }
+  },
+  "skirr": {
+    "sheet": "serevan-skirr.png",
+    "hulls": {
+      "destroyer": [
+        1042,
+        11,
+        112,
+        330
+      ],
+      "frigate": [
+        713,
+        47,
+        142,
+        256
+      ],
+      "battleship": [
+        963,
+        347,
+        269,
+        366
+      ],
+      "cruiser": [
+        698,
+        363,
+        172,
+        338
+      ],
+      "titan": [
+        940,
+        725,
+        313,
+        491
+      ],
+      "carrier": [
+        675,
+        733,
+        218,
+        458
+      ]
+    }
+  },
+  "kharuun": {
+    "sheet": "kharuun-nexus.png",
+    "hulls": {
+      "destroyer": [
+        416,
+        5,
+        109,
+        376
+      ],
+      "frigate": [
+        84,
+        50,
+        147,
+        275
+      ],
+      "battleship": [
+        348,
+        403,
+        245,
+        363
+      ],
+      "cruiser": [
+        75,
+        405,
+        166,
+        361
+      ],
+      "titan": [
+        309,
+        788,
+        322,
+        413
+      ],
+      "carrier": [
+        62,
+        805,
+        191,
+        393
+      ]
+    }
+  },
+  "nexus": {
+    "sheet": "kharuun-nexus.png",
+    "hulls": {
+      "destroyer": [
+        1042,
+        6,
+        110,
+        375
+      ],
+      "frigate": [
+        713,
+        50,
+        142,
+        275
+      ],
+      "cruiser": [
+        707,
+        407,
+        154,
+        356
+      ],
+      "battleship": [
+        967,
+        407,
+        261,
+        359
+      ],
+      "titan": [
+        940,
+        791,
+        314,
+        411
+      ],
+      "carrier": [
+        688,
+        805,
+        191,
+        395
+      ]
+    }
+  },
+  "aelari": {
+    "sheet": "aelari-lithar.png",
+    "hulls": {
+      "destroyer": [
+        395,
+        10,
+        151,
+        343
+      ],
+      "frigate": [
+        59,
+        44,
+        197,
+        291
+      ],
+      "battleship": [
+        321,
+        365,
+        299,
+        359
+      ],
+      "cruiser": [
+        59,
+        368,
+        198,
+        356
+      ],
+      "titan": [
+        275,
+        735,
+        381,
+        455
+      ],
+      "carrier": [
+        45,
+        745,
+        209,
+        429
+      ]
+    }
+  },
+  "lithar": {
+    "sheet": "aelari-lithar.png",
+    "hulls": {
+      "destroyer": [
+        1037,
+        10,
+        121,
+        345
+      ],
+      "frigate": [
+        703,
+        46,
+        161,
+        292
+      ],
+      "battleship": [
+        945,
+        367,
+        305,
+        355
+      ],
+      "cruiser": [
+        697,
+        369,
+        173,
+        352
+      ],
+      "titan": [
+        909,
+        735,
+        345,
+        449
+      ],
+      "carrier": [
+        665,
+        746,
+        216,
+        426
+      ]
+    }
+  },
+  "wanderers": {
+    "sheet": "wanderers-varkesh.png",
+    "hulls": {
+      "destroyer": [
+        395,
+        11,
+        151,
+        347
+      ],
+      "frigate": [
+        70,
+        49,
+        174,
+        300
+      ],
+      "battleship": [
+        352,
+        385,
+        237,
+        362
+      ],
+      "cruiser": [
+        71,
+        399,
+        171,
+        348
+      ],
+      "titan": [
+        300,
+        763,
+        341,
+        421
+      ],
+      "carrier": [
+        45,
+        774,
+        223,
+        399
+      ]
+    }
+  },
+  "varkesh": {
+    "sheet": "wanderers-varkesh.png",
+    "hulls": {
+      "destroyer": [
+        1026,
+        5,
+        142,
+        359
+      ],
+      "frigate": [
+        699,
+        49,
+        170,
+        302
+      ],
+      "battleship": [
+        966,
+        378,
+        264,
+        374
+      ],
+      "cruiser": [
+        688,
+        393,
+        191,
+        349
+      ],
+      "titan": [
+        941,
+        763,
+        313,
+        418
+      ],
+      "carrier": [
+        677,
+        769,
+        214,
+        406
+      ]
+    }
+  },
+  "aetheri": {
+    "sheet": "aetheri-xenonflora.png",
+    "hulls": {
+      "destroyer": [
+        406,
+        8,
+        132,
+        375
+      ],
+      "frigate": [
+        91,
+        63,
+        139,
+        277
+      ],
+      "battleship": [
+        326,
+        391,
+        289,
+        388
+      ],
+      "cruiser": [
+        60,
+        403,
+        201,
+        376
+      ],
+      "titan": [
+        283,
+        787,
+        331,
+        453
+      ],
+      "carrier": [
+        45,
+        794,
+        195,
+        428
+      ]
+    }
+  },
+  "xenonflora": {
+    "sheet": "aetheri-xenonflora.png",
+    "hulls": {
+      "destroyer": [
+        1030,
+        8,
+        119,
+        375
+      ],
+      "frigate": [
+        713,
+        62,
+        144,
+        278
+      ],
+      "battleship": [
+        924,
+        392,
+        328,
+        387
+      ],
+      "cruiser": [
+        680,
+        400,
+        185,
+        379
+      ],
+      "titan": [
+        883,
+        788,
+        370,
+        452
+      ],
+      "carrier": [
+        660,
+        799,
+        189,
+        423
+      ]
+    }
+  },
+  "concord": {
+    "sheet": "concord-remnant.png",
+    "hulls": {
+      "destroyer": [
+        411,
+        10,
+        119,
+        378
+      ],
+      "frigate": [
+        89,
+        49,
+        137,
+        295
+      ],
+      "battleship": [
+        334,
+        401,
+        264,
+        369
+      ],
+      "cruiser": [
+        75,
+        411,
+        160,
+        359
+      ],
+      "titan": [
+        297,
+        784,
+        332,
+        451
+      ],
+      "carrier": [
+        54,
+        807,
+        194,
+        410
+      ]
+    }
+  },
+  "remnant": {
+    "sheet": "concord-remnant.png",
+    "hulls": {
+      "destroyer": [
+        1034,
+        3,
+        125,
+        384
+      ],
+      "frigate": [
+        710,
+        60,
+        155,
+        284
+      ],
+      "battleship": [
+        953,
+        400,
+        286,
+        375
+      ],
+      "cruiser": [
+        719,
+        404,
+        125,
+        370
+      ],
+      "titan": [
+        923,
+        785,
+        327,
+        450
+      ],
+      "carrier": [
+        678,
+        793,
+        196,
+        427
+      ]
+    }
+  }
+}

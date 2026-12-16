@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import pygame as pg
 
+from .civilisation_art import style
+
 from . import combat, motherships, production
 from .colony_view import turn_label
 from .console_theme import console_panel
@@ -133,7 +135,7 @@ def draw(app):
     inner = bounds.w - 2 * pad
     header = 74 if compact else 94
     portrait = pg.Rect(bounds.right - pad - header, top + 6, header, header - 12)
-    ship_portrait(surface, portrait, info.ship.kind, app.empire_color(info.ship.owner), design=info.ship.design)
+    ship_portrait(surface, portrait, info.ship.kind, app.empire_color(info.ship.owner), design=info.ship.design, race=style(app.game, info.ship.owner))
     title_size = 23 if compact else 30
     title_width = portrait.left - left - 8
     text(surface, "SHIP INFORMATION", (left, top + 6), 13, GOLD, "mono", 1)

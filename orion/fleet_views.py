@@ -4,6 +4,8 @@ from functools import lru_cache
 
 import pygame as pg
 
+from .civilisation_art import style
+
 from .colony_view import draw_planet_tabs, turn_label
 from .habitat_modules import display_name
 from .fleet_art import ship_icon
@@ -40,7 +42,7 @@ def draw_shipyard(app):
     for index, spec in enumerate(catalogue[app.shipyard_catalog_page*4:app.shipyard_catalog_page*4+4]):
         y = 306+index*122
         panel(surface, (64, y, 585, 116))
-        ship_icon(surface, (112, y+44), 1.0, app.empire_color(PLAYER), kind=spec.id)
+        ship_icon(surface, (112, y+44), 1.0, app.empire_color(PLAYER), kind=spec.id, race=app.game.race_id)
         text(surface, spec.name, (153, y+7), 23, INK, "title")
         description = ("50 B capacity · Mobile home · ¼ fleet speed · 180 hull" if spec.id == "mothership" else
                        f"{game.starting_colonists(planet.owner or PLAYER)} B colonists · {spec.hull} hull · Unarmed"
@@ -135,7 +137,7 @@ def draw_fleets(app):
     for i, ship in enumerate(ships[start:start+FLEETS_PER_PAGE]):
         y = 429+i*87
         panel(surface, (64, y, 1312, 76))
-        ship_icon(surface, (100, y+38), .67, app.empire_color(ship.owner), kind=ship.kind, design=ship.design)
+        ship_icon(surface, (100, y+38), .67, app.empire_color(ship.owner), kind=ship.kind, design=ship.design, race=style(app.game, ship.owner))
         text(surface, ship.name, (142, y+12), 18, INK)
         role = (f"{ship.habitat.population}/50 B · Mobile home" if ship.habitat else "Survey & discovery · Unarmed" if ship.kind == "scout" else
                 f"{game.starting_colonists()} B colonists · Unarmed" if ship.kind == "colony_ship" else
@@ -296,7 +298,7 @@ def draw_roster(app):
         )
         ui.row(s, r, f == selected, app.is_active(b))
         center = r.centery
-        ship_portrait(s, (x + 13, center - 33, 64, 66), f.kind, design=f.design)
+        ship_portrait(s, (x + 13, center - 33, 64, 66), f.kind, design=f.design, race=style(app.game, f.owner))
         ui.label(
             s,
             f.name,
@@ -400,7 +402,7 @@ def ship_details(app, ship, r):
                 earth=planet.name == "Earth" and system.name == "Sol",
                 living=app.settings["living_environments"] and game.system_visible(system.id),
             )
-    sprite = ship_sprite(ship.kind, round(min(296, w * 0.85) * s.scale), design=ship.design)
+    sprite = ship_sprite(ship.kind, round(min(296, w * 0.85) * s.scale), design=ship.design, race=style(app.game, ship.owner))
     if sprite:
         ui.artwork(s, _angled_sprite(sprite), (x, top + 52, w, 224))
     s.set_clip(clip)

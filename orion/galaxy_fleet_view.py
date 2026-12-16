@@ -5,6 +5,8 @@ from functools import lru_cache, wraps
 from math import floor, hypot, sin
 import pygame as pg
 
+from .civilisation_art import style
+
 from .colony_view import turn_label
 from .fleet_art import ship_icon, ship_portrait
 from .monster_art import draw_guardian_symbol
@@ -523,7 +525,7 @@ def draw_fleet_tile(app, ship, tile, editable, owner_color):
 
     bar = pg.Rect(tile.x+8, tile.bottom-11, tile.w-16, 5)
     art = pg.Rect(tile.x+5, tile.y+4, tile.w-10, bar.top-tile.y-8)
-    ship_portrait(surface, art, ship.kind, owner_color, design=ship.design)
+    ship_portrait(surface, art, ship.kind, owner_color, design=ship.design, race=style(app.game, ship.owner))
     pg.draw.rect(surface, HULL_TRACK, bar, border_radius=3)
     hull = min(max(0, ship.hull), ship.max_hull)
     if hull > 0:
@@ -689,7 +691,7 @@ def draw_fleet(app):
             pg.draw.rect(surface, CYAN if selected else FAINT, box, 1, border_radius=2)
             if selected:
                 pg.draw.lines(surface, CYAN, False, [(86, y+30), (91, y+35), (98, y+25)], 2)
-        ship_icon(surface, (139, y+31), .55, app.empire_color(first.owner), kind=ship.kind, design=ship.design)
+        ship_icon(surface, (139, y+31), .55, app.empire_color(first.owner), kind=ship.kind, design=ship.design, race=style(app.game, ship.owner))
         text(surface, ship.name, (190, y+8), 19, INK)
         role = ("Survey & discovery · Unarmed" if ship.kind == "scout" else
                 f"{game.ship_attack(ship)} damage / volley" if ship.damage else f"{production_balance.TROOP_STRENGTH} invasion attack · Unarmed"

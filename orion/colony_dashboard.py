@@ -2,6 +2,8 @@
 
 import pygame as pg
 
+from .civilisation_art import style
+
 from . import campaign_ui as ui
 from . import colony_status, defenses, system_art
 from . import galaxy_chrome as chart
@@ -300,7 +302,7 @@ def draw_production(app, system, p, r):
     q = p.construction_queue
     if q and not p.trade_goods:
         first = q[0]
-        project_art(s, first.item_id, (x, y + 84, 58, 50), first.design)
+        project_art(s, first.item_id, (x, y + 84, 58, 50), first.design, race=style(game, p.owner))
         ui.label(s, display_name(first.spec, False), x + 70, y + 93, 16, INK, "sans_bold", width=w - 70)
         eta = turn_label(game.queue_estimates(p)[0])
         ui.label(
