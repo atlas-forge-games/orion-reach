@@ -19,7 +19,7 @@ SAVE_VERSION = 70
 DEFAULT_SETTINGS = {"fullscreen": False, "animated_background": True, "sound": True,
                     "music": True, "music_volume": 30, "galaxy_palette": DEFAULT_PALETTE,
                     "cinematic_combat": True, "galaxy_background": True, "system_zoom": True, "autosave": True,
-                    "living_environments": True,
+                    "living_environments": True, "cinematic_events": "major",
                     "galaxy_style": DEFAULT_STYLE, "ui_scale": 100}
 
 
@@ -72,6 +72,8 @@ class Storage:
                     result["system_zoom"] = result["animated_background"]
                 if type(data.get("music")) is not bool:
                     result["music"] = result["sound"]  # Respect older muted preferences.
+                if data.get("cinematic_events") in ("major", "all", "off"):
+                    result["cinematic_events"] = data["cinematic_events"]
                 volume = data.get("music_volume")
                 if type(volume) is int and 0 <= volume <= 100:
                     result["music_volume"] = volume

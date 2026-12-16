@@ -793,6 +793,11 @@ class GameState:
     union_missions: list[accession.Mission] = field(default_factory=list)
     legacy: race_victory.LegacyState = field(default_factory=race_victory.LegacyState)
     hotseat: Hotseat | None = None
+    # Stable seat IDs, even when the hot-seat controller swaps perspectives.
+    first_landings: list[str] = field(default_factory=list)
+
+    def landing_seat(self, owner=PLAYER):
+        return self.hotseat.identity(owner) if self.hotseat else owner
 
     def human_controls(self, owner):
         return not self.is_observer and (owner == PLAYER or bool(self.hotseat and owner == RIVAL))
@@ -1848,6 +1853,10 @@ class GameState:
         self.ships.remove(ship)
         from .negotiations import record_settlement
         record_settlement(self, owner, system_id)
+        if self.human_controls(owner):
+            seat = self.landing_seat(owner)
+            if seat not in self.first_landings:
+                self.first_landings.append(seat)
         return planet
 
     def cancel_construction(self, system_id, planet_id, queue_index, *, owner=PLAYER):
@@ -2352,6 +2361,16 @@ class GameState:
                         empire.name = "Dominion of One"
             from . import statistics as statistics_rules
             statistics_rules.load(game, data, version)
+            seats = (PLAYER, RIVAL) if game.hotseat else (PLAYER,)
+            if "first_landings" in data:
+                landed = data["first_landings"]
+                if (not isinstance(landed, list) or len(landed) > len(seats)
+                        or any(o not in seats for o in landed) or len(set(landed)) != len(landed)):
+                    raise ValueError("Invalid first landing records")
+                game.first_landings = list(landed)
+            else:
+                # Older saves have no record of colonies that were lost.
+                game.first_landings = [o for o in seats if len(game.settlements(o)) > 1]
             specialist_rules.load(game, data, version)
             if game.hotseat:
                 game.hotseat.validate_news(game)

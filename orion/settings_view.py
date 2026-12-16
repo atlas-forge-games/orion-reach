@@ -87,6 +87,12 @@ def draw_sound(app):
 
 
 def draw_gameplay(app):
+    from .cinematic_events import MODES, cycle_mode
+    panel(app.canvas, (352, 699, 1024, 94))
+    text(app.canvas, "Cinematic events", (380, 711), 21, INK)
+    text(app.canvas, "Major only shows the first colony. All shows every landing.", (380, 750), 15, MUTED)
+    mode = app.settings.get("cinematic_events", "major")
+    app.button("cinematic_events", MODES[mode], (1148, 719, 200, 50), lambda: cycle_mode(app))
     toggle(app, "autosave", "Autosave", "Automatically save campaign progress. When off, save manually.", 320)
     panel(app.canvas, (352, 452, 1024, 230))
     text(app.canvas, "SAVING YOUR CAMPAIGN", (380, 476), 11, GOLD, "mono", 1)

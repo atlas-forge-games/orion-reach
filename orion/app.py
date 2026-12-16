@@ -13,7 +13,7 @@ from .window_layout import interface_scale, reference_layout, view_profile
 from .audio import Audio
 from .branding import SPLASH_SECONDS, STUDIO_NAME, StudioBrand, draw_game_brand
 from . import GAME_TITLE, __version__
-from . import hotseat_view
+from . import hotseat_view, cinematic_events
 from .title_screen import draw_menu
 from .model import GALAXY_SIZES, PLAYER, RIVAL, RuleError, SaveError, new_game
 from .buildings import BUILDINGS
@@ -913,10 +913,15 @@ class App:
         planet=self.game.planet_at(system_id,planet_id)
         def settle():
             try:
+                first = self.game.landing_seat() not in self.game.first_landings
                 self.game.colonize(ship.id,system_id,planet_id)
                 self.colony_slot=None
                 self.go("planet")
-                if self.save_game(autosave=True):
+                saved = self.save_game(autosave=True)
+                if self.screen == "planet" and cinematic_events.show(
+                        self, cinematic_events.colony(self.game, planet, first)):
+                    return
+                if saved:
                     self.toast(f"Colony established on {planet.name} · {planet.population} B inhabitants · Welcome to your empire")
             except RuleError as exc:
                 self.toast(exc,True)
@@ -2620,6 +2625,11 @@ class App:
                 self.pressed=None
                 if event.type!=pg.KEYDOWN or event.key!=pg.K_F11:
                     return
+        if self.dialog and "cinematic" in self.dialog and event.type == pg.KEYDOWN:
+            if event.key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_ESCAPE, pg.K_SPACE):
+                if not getattr(event, "repeat", False):
+                    cinematic_events.dismiss(self)
+                return
         if self.turn_busy and event.type in TURN_INPUT_EVENTS:
             return
         if self.last_production_click and (event.type in (pg.KEYDOWN,pg.MOUSEWHEEL,pg.WINDOWFOCUSLOST) or
@@ -3512,6 +3522,10 @@ class App:
         text(self.canvas,"Mouse / Tab / ↑ ↓ + Enter    Esc: back or pause    F11: fullscreen",(256,795),15,INK)
 
     def draw_dialog(self):
+        if "cinematic" in self.dialog:
+            self.buttons = []
+            cinematic_events.draw(self)
+            return
         self.backdrop.dim(self.canvas)
         self.buttons=[]
         self.canvas.text_regions=[]
@@ -3607,7 +3621,10 @@ class App:
         # The page keeps its own layout and scroll position behind the modal.
         page, page_origin = self.canvas, self.viewport.topleft
         mouse = self.window_pos(self.mouse) if self.mouse != (-1,-1) else None
-        if 'body' in self.dialog and 'title' in self.dialog:
+        if "cinematic" in self.dialog:
+            # One fitted card in window pixels, independent of page scrolling.
+            scale, logical, available, layout = 1., window_size, window_size, None
+        elif 'body' in self.dialog and 'title' in self.dialog:
             _, height = self.message_size(available[0])
             logical = (available[0], max(available[1], height+32))
             layout = None
