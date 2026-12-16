@@ -8,9 +8,9 @@ import random
 import pygame as pg
 
 from .building_art import building_sprite, draw_building_art
-from .buildings import BUILDINGS
+from .buildings import BUILDINGS, facility_family
 from .console_theme import console_frame
-from . import colony_layout, colony_life_art, road_art
+from . import colony_development, colony_layout, colony_life_art, road_art
 from .economy import building_status, energy_report
 from .model import PLAYER, RIVAL
 from .planet_surface_art import surface_background
@@ -197,8 +197,11 @@ def draw_colony_scene(app, rect, game, system, planet, *, framed=True, survey_pa
     if planet.colonized and not planet.is_gas_giant and not planet.habitat:
         completed = tuple((item.asset_id, tuple(sites[item.key])) for item in items if item.completed)
         reserved = tuple((item.asset_id, tuple(sites[item.key])) for item in items if not item.completed)
-        entrances = road_art.draw_roads(surface, rect, planet.biome, seed, completed)
         active = tuple(item.slot is None or item.slot in operating for item in items if item.completed)
+        factories = sum(on and facility_family(kind) == "factory"
+                        for (kind, _), on in zip(completed, active))
+        colony_development.draw(surface, area, seed, planet.population, factories, seconds, lamps)
+        entrances = road_art.draw_roads(surface, rect, planet.biome, seed, completed)
         props = colony_life_art.prepare(surface, rect, planet.biome, seed, completed, reserved,
                                         planet.population, entrances, active, seconds, lamps=lamps)
     placements = [(item, pg.Rect(colony_layout.sprite_box(rect, sites[item.key])))
