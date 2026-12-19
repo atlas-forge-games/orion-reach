@@ -33,6 +33,7 @@ class CombatSimulator(App):
         self.catalogue_page = 0
         self.catalogue_selected = "frigate"
         self.fleet_pages = {side: 0 for side in SIDES}
+        self.combat_policies = dict.fromkeys(SIDES, "tactical")
         self.preset_index = 0
         self.sim_speed = 1
         self.sim_paused = False
@@ -97,6 +98,9 @@ class CombatSimulator(App):
         candidate.validate()
         self.scenario.name, self.scenario.seed = candidate.name, candidate.seed
 
+    def toggle_policy(self, side):
+        self.combat_policies[side] = "legacy" if self.combat_policies[side] == "tactical" else "tactical"
+
     def launch(self, automatic=False):
         try:
             self.sync_fields()
@@ -104,6 +108,7 @@ class CombatSimulator(App):
         except (ScenarioError, RuleError) as exc:
             self.toast(exc, True)
             return False
+        game.combat_policies = self.combat_policies.copy()
         self.game = game
         self.reset_combat_view()
         self.sim_paused = self.sim_limit_reached = False

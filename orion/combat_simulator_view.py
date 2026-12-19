@@ -20,6 +20,8 @@ def draw_fleet(app, side, x):
     color = CYAN if side == "player" else RIVAL_COLOR
     panel(surface, (x, 210, 390, 518), border=color)
     text(surface, "YOUR FLEET" if side == "player" else "ENEMY FLEET", (x+20, 229), 13, color, "mono", 1)
+    app.button(f"sim_policy_{side}", f"AI · {app.combat_policies[side].title()}",
+               (x+164, 221, 130, 29), lambda: app.toggle_policy(side))
     app.button(f"sim_clear_{side}", "Clear", (x+304, 221, 66, 29), lambda: app.clear_fleet(side))
     app.button(f"sim_race_prev_{side}", "←", (x+20, 264, 36, 30), lambda: app.cycle_race(side, -1))
     text(surface, shorten(RACES[fleet.race].name, 267, 15), (x+67, 271), 15, INK)

@@ -1087,7 +1087,7 @@ def retreat(game, owner="player"):
     return destination.id
 
 
-def ai_action(game, owner="rival"):
+def ai_action(game, owner="rival", *, policy=None):
     """Take one visible action so the UI can animate it before the next order."""
     error = action_error(game, owner)
     require(error is None, error)
@@ -1111,9 +1111,24 @@ def ai_action(game, owner="rival"):
                                      -s.damage, s.hull, s.id))
     enemies = state.fleet(state.enemy(owner))
     targets = [s for s in enemies if in_range(ship, s, state)] if state.can_fire(ship) else []
-    if targets:
+    if policy is None:
+        policy = getattr(game, "combat_policies", {}).get(owner, "tactical")
+    if policy == "tactical":
+        from .tactical_ai import plan
+        destination, target = plan(game, ship, targets)
+        if destination is not None:
+            return {"kind": "move", "ship_id": ship.id,
+                    "path": move(game, ship.id, *destination, owner)}
+        if target is None:
+            hold(game, ship.id, owner)
+            return {"kind": "hold", "ship_id": ship.id}
+    elif policy == "legacy":
         target = min(targets, key=lambda s: (s.hull > expected_volley(game, ship, s),
-                                            -expected_volley(game, ship, s), -s.damage, s.hull, s.id))
+                                            -expected_volley(game, ship, s), -s.damage, s.hull, s.id),
+                     default=None)
+    else:
+        raise ValueError(f"Unknown combat policy {policy!r}")
+    if target is not None:
         shield_before = target.shields
         support_ids = fleet_support.screen_sources(state, target)
         weapons = tuple(dict.fromkeys(w for w, _ in ship.volley(target, state)))
