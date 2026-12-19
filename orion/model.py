@@ -2143,7 +2143,7 @@ class GameState:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data, *, version=70):
+    def from_dict(cls, data, *, version=71):
         """Validate all values used by rendering; never execute save contents."""
         try:
             if not isinstance(data, dict):

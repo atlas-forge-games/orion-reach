@@ -552,9 +552,12 @@ def chances(c, ship, target):
         spec = BEAMS[weapon]
         chance = accuracy_breakdown(c.app.game, ship, target, weapon)
         values.append(chance["chance"])
-        rows.append(
-            f"{count * spec.shots}× {spec.name}  {chance['chance']}%  (tracking −{chance.get('tracking', 0)})"
-        )
+        details = [f"tracking −{chance.get('tracking', 0)}"]
+        if chance.get("move_aim"):
+            details.append(f"own movement −{chance['move_aim']}")
+        if chance.get("move_evasion"):
+            details.append(f"target movement −{chance['move_evasion']}")
+        rows.append(f"{count * spec.shots}× {spec.name}  {chance['chance']}%  ({', '.join(details)})")
     if not values:
         return None, ""
     if geometry.blocker(c.battle, ship, target) and any(
@@ -579,7 +582,7 @@ def orders(c, r, ship, target):
     if ship:
         icon(s, "move", (x + 9, cy), 17, chart.BLUE)
         status = (
-            "Moved" if ship.id in battle.moved else f"Move {ship.movement}" if ship.movement else "Stationary"
+            f"Moved {ship.steps}" if ship.steps else "Held" if ship.id in battle.moved else f"Move {ship.movement}" if ship.movement else "Stationary"
         )
         middle(s, status, x + 23, cy, 14)
     chance, hint = chances(c, ship, target) if (c.ready or battle.active_owner == PLAYER) else (None, "")

@@ -15,7 +15,7 @@ from .galaxy_style import DEFAULT_STYLE, STYLES
 from . import balance
 from .display import UI_SCALES
 
-SAVE_VERSION = 70
+SAVE_VERSION = 71
 DEFAULT_SETTINGS = {"fullscreen": False, "animated_background": True, "sound": True,
                     "music": True, "music_volume": 30, "galaxy_palette": DEFAULT_PALETTE,
                     "cinematic_combat": True, "galaxy_background": True, "system_zoom": True, "autosave": True,

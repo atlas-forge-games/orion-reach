@@ -8,11 +8,12 @@ from . import combat
 from .combat_sandbox import PRESETS, ROUND_LIMIT, SIDES, battle_report, build_game, preset
 
 
-def battle(job):
+def battle(job, *, movement_accuracy=True):
     index, seed, tactical = job
     scenario = preset(index)
     scenario.seed = seed
     game = build_game(scenario)
+    game.movement_accuracy = movement_accuracy
     game.combat_policies = {side: "tactical" if tactical in (side, "both") else "legacy"
                             for side in SIDES}
     state = game.combat

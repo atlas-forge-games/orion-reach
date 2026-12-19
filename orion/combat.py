@@ -91,6 +91,8 @@ class CombatShip:
     drone_role: str | None = None
     large_hull: bool = True
     battery_damage: int | None = None
+    # Hold consumes a movement action but never grants evasion.
+    steps: int = 0
 
     def __post_init__(self):
         if self.design is None and self.owner in OWNERS:
@@ -258,7 +260,7 @@ class CombatState:
         self.log = self.log[-8:]
 
     @classmethod
-    def from_dict(cls, data, game, *, version=68):
+    def from_dict(cls, data, game, *, version=71):
         from .model import _integer, _name
         if version < 62 and isinstance(data, dict):
             data = {**data, "standby_bases": []}
@@ -314,9 +316,11 @@ class CombatState:
                 raise ValueError("Combat does not match diplomatic state")
         ships = []
         for row in rows:
+            if version < 71 and isinstance(row, dict):
+                row = {**row, "steps": 0}
             if version < 62 and isinstance(row, dict):
                 row = {**row, "battery_damage": None}  # Earlier battles used the rated weapon damage.
-            fields = {"id", "kind", "owner", "hull", "initial_hull", "battery_damage"}
+            fields = {"id", "kind", "owner", "hull", "initial_hull", "battery_damage", "steps"}
             if version >= 13:
                 fields |= {"x", "y", "weapon"}
             if version >= 18:
@@ -389,7 +393,11 @@ class CombatState:
                 row = {**row, "large_hull": False}
             if type(row["large_hull"]) is not bool:
                 raise ValueError("Invalid hull footprint")
-            ships.append(CombatShip(**row))
+            ship = CombatShip(**row)
+            # A graviton hit may have slowed the ship after its last move.
+            if not _integer(ship.steps, 0, ship.movement + int(ship.graviton_slow)):
+                raise ValueError("Invalid combat movement distance")
+            ships.append(ship)
         identifiers = {s.id for s in ships}
         if len(identifiers) != len(ships) or {s.owner for s in ships} != set(sides):
             raise ValueError("Invalid combat participants")
@@ -877,6 +885,8 @@ def end_turn(game, owner="player"):
         state.moved.clear()
         state.record(f"Round {state.round}. Movement and weapon actions refreshed.")
     for ship in state.fleet(state.active_owner):
+        # Both sides keep their defence through exactly one enemy turn.
+        ship.steps = 0
         ship.cooldowns = {weapon: turns-1 for weapon, turns in ship.cooldowns.items() if turns > 1}
         if ship.design:
             regained = min(ship.design.shield_regeneration, ship.design.shields-ship.shields)
@@ -901,15 +911,27 @@ def move(game, ship_id, x, y, owner="player"):
     path = reachable(state, ship).get((x, y))
     require(path is not None, "Choose a highlighted empty cell within movement range.")
     ship.x, ship.y = x, y
+    ship.steps = len(path) - 1
     state.moved.append(ship.id)
     state.record(f"{ship.name} moved {len(path)-1} cells.")
     return path
 
 
+def movement_modifiers(game, attacker, target, weapon):
+    """Return positive percentage points to subtract at firing time."""
+    if not getattr(game, "movement_accuracy", True) or (game.combat and not game.combat.accuracy):
+        return 0, 0
+    aim = min(10, 2 * attacker.steps)
+    dodge = min(15, 3 * target.steps)
+    if BEAMS[weapon].projectile:
+        return (aim + 1) // 2, (dodge + 1) // 2
+    return aim, dodge
+
+
 def accuracy_breakdown(game, attacker, target, weapon):
     if game.combat is not None and not game.combat.accuracy:
         return {"base": 100, "targeting": 0, "range": 0, "evasion": 0, "tracking": 0,
-                "command": 0, "jamming": 0, "formation": 0, "chance": 100}
+                "command": 0, "jamming": 0, "formation": 0, "move_aim": 0, "move_evasion": 0, "chance": 100}
     bonuses = game.bonuses_for(attacker.owner) if attacker.owner in game.owners else {}
     defense = game.bonuses_for(target.owner) if target.owner in game.owners else {}
     spec = BEAMS[weapon]
@@ -936,9 +958,12 @@ def accuracy_breakdown(game, attacker, target, weapon):
                        else 3 if target.kind == "missile_base" or target.kind in MONSTERS
                        else 0 if target.kind in ("scout", "combat_drone") else 1)
         tracking = max(0, MODULE_SIZES[hull.module_size]-target_size)*hull.tracking_penalty
+    aim, dodge = movement_modifiers(game, attacker, target, weapon)
+    raw = base + targeting + command - penalty - evasion - tracking - jamming - formation
     return {"base": base, "targeting": targeting, "range": penalty, "evasion": evasion,
+            "move_aim": aim, "move_evasion": dodge,
             "tracking": tracking, "command": command, "jamming": jamming, "formation": formation,
-            "chance": max(5 if tracking else 10, min(95, base+targeting+command-penalty-evasion-tracking-jamming-formation))}
+            "chance": max(5 if tracking else 10, min(95, raw - aim - dodge))}
 
 
 def shot_strengths(weapon, strength):

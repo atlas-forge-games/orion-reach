@@ -101,6 +101,9 @@ def draw_setup(app):
     text(surface, "Build a battle", (32, 127), 34, INK, "title")
     text(surface, "Choose both fleets, experiment with loadouts, and replay the same fight.", (34, 176), 15, MUTED)
     app.input_box("scenario_name", "SCENARIO NAME", app.scenario_name, (1018, 143, 390, 49), "Name this battle")
+    app.button("sim_motion", "Movement modifiers " + ("ON" if app.movement_accuracy else "OFF"),
+               (704, 144, 274, 44), lambda: setattr(app, "movement_accuracy", not app.movement_accuracy),
+               enabled=scenario.accuracy)
     draw_fleet(app, "player", 32)
     draw_catalogue(app)
     draw_fleet(app, "rival", 1018)

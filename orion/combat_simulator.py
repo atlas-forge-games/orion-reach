@@ -33,6 +33,7 @@ class CombatSimulator(App):
         self.catalogue_page = 0
         self.catalogue_selected = "frigate"
         self.fleet_pages = {side: 0 for side in SIDES}
+        self.movement_accuracy = True
         self.combat_policies = dict.fromkeys(SIDES, "tactical")
         self.preset_index = 0
         self.sim_speed = 1
@@ -108,6 +109,7 @@ class CombatSimulator(App):
         except (ScenarioError, RuleError) as exc:
             self.toast(exc, True)
             return False
+        game.movement_accuracy = self.movement_accuracy
         game.combat_policies = self.combat_policies.copy()
         self.game = game
         self.reset_combat_view()
